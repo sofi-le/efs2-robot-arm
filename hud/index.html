@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arm simulator</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
+  "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js"
+} }
+</script>
+</head>
+<body>
+<main>
+  <!-- left: parts -->
+  <aside class="panel parts-panel">
+    <header class="panel-head">
+      <h2>Parts</h2>
+      <span class="dim" id="hiddenCount"></span>
+    </header>
+    <input type="search" id="partSearch" class="search" placeholder="Search parts, e.g. palm" aria-label="Search parts">
+    <div class="partsbar">
+      <button id="isolate" title="Hide everything except the parts the selected joint moves">Only selected joint</button>
+      <button id="showAll">Show all</button>
+    </div>
+    <div id="parts" class="parts"></div>
+    <p class="dim small">Untick to hide. <b>Only</b> shows just that section. Alt-click a part in the 3D view to
+      hide it. Hover a name to find the part.</p>
+  </aside>
+
+  <!-- middle: 3D -->
+  <section class="viewport" id="viewport">
+    <canvas id="cv"></canvas>
+    <div class="readout" id="readout"></div>
+    <div class="warn" id="warn" hidden></div>
+    <div class="tip" id="tip" hidden></div>
+    <div class="toolbar">
+      <label class="explode">Exploded view
+        <input type="range" id="explode" min="0" max="1" step="0.01" value="0" aria-label="Explode amount">
+      </label>
+      <button id="home" title="Move every joint back to its home pose (key 0)">Home</button>
+      <button id="view" title="Zoom to the visible parts">Reset view</button>
+      <button id="help" aria-expanded="false">Keys</button>
+    </div>
+    <div class="keys" id="keys" hidden></div>
+    <div class="hint" id="hint" hidden>
+      <p><b>Move the arm:</b> hold the two keys shown on each joint (e.g. <kbd>Q</kbd>/<kbd>A</kbd> for the base),
+        or drag its slider.</p>
+      <p><b>Look around:</b> drag to turn, scroll to zoom. Click a part to pick its joint.</p>
+      <p><b>Look inside:</b> hide parts on the left, then use Exploded view.</p>
+      <p><b>Check a CAD change:</b> drag a new STL onto this view. Red parts mean a collision.</p>
+      <button id="hintOk">Got it</button>
+    </div>
+    <div class="toast" id="toast" hidden></div>
+    <div class="drop" id="drop" hidden><div>Drop the STL to test it in the arm</div></div>
+    <p class="loading" id="loadmsg">Loading parts…</p>
+  </section>
+
+  <!-- right: joints and checks -->
+  <aside class="panel side">
+    <header class="panel-head"><h2>Joints</h2></header>
+    <div id="joints"></div>
+    <div class="limtools">
+      <button id="measureAll" title="Sweep every joint from home and set its limits where parts first touch">Measure all limits</button>
+      <button id="resetLimits">Reset limits</button>
+    </div>
+
+    <header class="panel-head"><h2>Collisions</h2></header>
+    <div id="coll" class="coll"><p class="dim">Checking…</p></div>
+
+    <header class="panel-head"><h2>Test a modified part</h2></header>
+    <div class="mods">
+      <p class="dim">Drag an STL exported from CAD onto the 3D view, or
+        <label class="filebtn">choose a file<input type="file" id="file" accept=".stl" multiple hidden></label>.
+        Name it like the original (e.g. <code>palm_x1.stl</code>) and export it in the same position as the original.</p>
+      <div id="pick" hidden></div>
+      <ul id="mods"></ul>
+    </div>
+  </aside>
+</main>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
