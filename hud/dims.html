@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dimensions · Arm simulator</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
+  "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js"
+} }
+</script>
+</head>
+<body data-page="dims">
+<nav class="topnav" aria-label="Pages">
+  <span class="brand">Robot arm</span>
+  <a href="./">Simulator</a>
+  <a href="test.html">Test a part</a>
+  <a href="dims.html" aria-current="page">Dimensions</a>
+</nav>
+<main class="dims">
+  <section class="panel dims-list">
+    <header class="panel-head"><h2>Arm</h2></header>
+    <div class="glance" id="glance"></div>
+    <table class="jtable" id="jtable"></table>
+
+    <header class="panel-head"><h2>Parts</h2><span class="dim" id="partCount"></span></header>
+    <div class="filters">
+      <input type="search" id="q" class="search" placeholder="Search parts" aria-label="Search parts">
+      <select id="fType" aria-label="Printed or bought">
+        <option value="">Printed and bought</option><option value="printed">Printed</option><option value="bought">Bought</option>
+      </select>
+      <select id="fSec" aria-label="Section"><option value="">All sections</option></select>
+    </div>
+    <table class="ptable" id="ptable">
+      <thead><tr>
+        <th data-k="name">Part</th><th data-k="sec">Section</th><th data-k="type">Type</th>
+        <th data-k="qty" class="num">Qty</th><th data-k="x" class="num">X</th><th data-k="y" class="num">Y</th>
+        <th data-k="z" class="num">Z</th><th data-k="vol" class="num">Volume</th><th></th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="dim small">Sizes are bounding boxes in mm. Printed parts are measured as they sit on the print bed
+      (Z up), straight from the STL files. Bought parts (servos, bearings, boards) are the assembly guide's simple
+      shapes, measured as mounted in the arm, so treat them as approximate. Volume is the solid volume in cm³.</p>
+    <p class="loading" id="loadmsg">Loading parts…</p>
+  </section>
+
+  <aside class="panel preview">
+    <header class="panel-head"><h2 id="pvName">Select a part</h2><span class="dim" id="pvFile"></span></header>
+    <div class="pvview" id="pvview">
+      <canvas id="pv"></canvas>
+      <div id="labels"></div>
+    </div>
+    <div class="pvtools">
+      <label><input type="checkbox" id="showBox" checked> Size box</label>
+      <button id="clearMeasure">Clear measurement</button>
+    </div>
+    <p class="measure" id="measure">Click two points on the part to measure between them.</p>
+    <p class="dim small">Drag to turn, scroll to zoom, right-drag to pan.</p>
+  </aside>
+</main>
+<script type="module" src="dims.js"></script>
+</body>
+</html>

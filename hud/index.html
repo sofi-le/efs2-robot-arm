@@ -13,7 +13,13 @@
 } }
 </script>
 </head>
-<body>
+<body data-page="sim">
+<nav class="topnav" aria-label="Pages">
+  <span class="brand">Robot arm</span>
+  <a href="./" aria-current="page">Simulator</a>
+  <a href="test.html">Test a part</a>
+  <a href="dims.html">Dimensions</a>
+</nav>
 <main>
   <!-- left: parts -->
   <aside class="panel parts-panel">
@@ -51,11 +57,10 @@
         or drag its slider.</p>
       <p><b>Look around:</b> drag to turn, scroll to zoom. Click a part to pick its joint.</p>
       <p><b>Look inside:</b> hide parts on the left, then use Exploded view.</p>
-      <p><b>Check a CAD change:</b> drag a new STL onto this view. Red parts mean a collision.</p>
+      <p><b>Check a CAD change:</b> use <a href="test.html">Test a part</a>. Red parts mean a collision.</p>
       <button id="hintOk">Got it</button>
     </div>
     <div class="toast" id="toast" hidden></div>
-    <div class="drop" id="drop" hidden><div>Drop the STL to test it in the arm</div></div>
     <p class="loading" id="loadmsg">Loading parts…</p>
   </section>
 
@@ -71,14 +76,6 @@
     <header class="panel-head"><h2>Collisions</h2></header>
     <div id="coll" class="coll"><p class="dim">Checking…</p></div>
 
-    <header class="panel-head"><h2>Test a modified part</h2></header>
-    <div class="mods">
-      <p class="dim">Drag an STL exported from CAD onto the 3D view, or
-        <label class="filebtn">choose a file<input type="file" id="file" accept=".stl" multiple hidden></label>.
-        Name it like the original (e.g. <code>palm_x1.stl</code>) and export it in the same position as the original.</p>
-      <div id="pick" hidden></div>
-      <ul id="mods"></ul>
-    </div>
   </aside>
 </main>
 

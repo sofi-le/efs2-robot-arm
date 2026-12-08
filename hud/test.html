@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test a part · Arm simulator</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
+  "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js"
+} }
+</script>
+</head>
+<body data-page="test">
+<nav class="topnav" aria-label="Pages">
+  <span class="brand">Robot arm</span>
+  <a href="./">Simulator</a>
+  <a href="test.html" aria-current="page">Test a part</a>
+  <a href="dims.html">Dimensions</a>
+</nav>
+<main>
+  <!-- left: test a modified part -->
+  <aside class="panel parts-panel test-panel">
+    <header class="panel-head"><h2>Test a part</h2></header>
+    <label class="dropzone">
+      <input type="file" id="file" accept=".stl" multiple hidden>
+      <b>Drop STL files here</b>
+      <span>or click to choose</span>
+    </label>
+    <div id="pick" hidden></div>
+    <div id="modsEmpty" class="steps">
+      <ol>
+        <li>Export the changed part from CAD as STL, <b>in the same position</b> as the original file.</li>
+        <li>Keep the original name, e.g. <code>palm_x1.stl</code> or <code>palm v2.stl</code>. If the name doesn't
+          match, you'll be asked which part it replaces.</li>
+        <li>Drop it here or onto the 3D view. It replaces every copy of that part and turns yellow.</li>
+        <li>Move the joints. Red parts mean a collision, listed on the right.</li>
+        <li>Press <b>Check joint ranges</b> to see if the change gives each joint more or less room.</li>
+      </ol>
+      <p class="dim small">Nothing is uploaded or saved. Reload to start clean.</p>
+    </div>
+    <ul id="mods" class="mods"></ul>
+    <div id="rangeBox" hidden>
+      <button id="rangeCheck" class="primary">Check joint ranges</button>
+      <div id="rangeOut"></div>
+    </div>
+  </aside>
+
+  <!-- middle: 3D -->
+  <section class="viewport" id="viewport">
+    <canvas id="cv"></canvas>
+    <div class="readout" id="readout"></div>
+    <div class="warn" id="warn" hidden></div>
+    <div class="tip" id="tip" hidden></div>
+    <div class="toolbar">
+      <label class="explode">Exploded view
+        <input type="range" id="explode" min="0" max="1" step="0.01" value="0" aria-label="Explode amount">
+      </label>
+      <button id="home" title="Move every joint back to its home pose (key 0)">Home</button>
+      <button id="view" title="Zoom to the visible parts">Reset view</button>
+      <button id="help" aria-expanded="false">Keys</button>
+    </div>
+    <div class="keys" id="keys" hidden></div>
+    <div class="toast" id="toast" hidden></div>
+    <div class="drop" id="drop" hidden><div>Drop the STL to test it in the arm</div></div>
+    <p class="loading" id="loadmsg">Loading parts…</p>
+  </section>
+
+  <!-- right: joints and checks -->
+  <aside class="panel side">
+    <header class="panel-head"><h2>Joints</h2></header>
+    <div id="joints"></div>
+    <div class="limtools">
+      <button id="measureAll" title="Sweep every joint from home and set its limits where parts first touch">Measure all limits</button>
+      <button id="resetLimits">Reset limits</button>
+    </div>
+
+    <header class="panel-head"><h2>Collisions</h2></header>
+    <div id="coll" class="coll"><p class="dim">Checking…</p></div>
+
+  </aside>
+</main>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

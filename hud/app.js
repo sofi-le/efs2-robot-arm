@@ -5,62 +5,15 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { acceleratedRaycast } from 'three-mesh-bvh';
 import { Collider, volumeCm3 } from './collision.js';
+import { PIV, BENCH_Z, TIP_X, GRIP_OPEN_DEG, GRIP_CLOSED_DEG, MEMBERS, JOINTS, LIMIT_MARGIN, DEFAULT_LIMITS } from './arm-data.js';
 
-// ---------------------------------------------------------------- geometry --
-// Assembly coordinates are mm with z up, as in the assembly guide.
-// Pivots are the bearing centres from the guide.
-const PIV = {
-  base: [0, 0, 0],
-  shoulder: [0, 0, 106],
-  elbow: [139.45, 0, 194.2],
-  wrist: [228, 0, 106],
-  roll: [0, 0, 106],          // roll axis runs along x through y=0, z=106
-};
-const BENCH_Z = -144;          // underside of the riser
-const TIP_X = 440;             // fingertips, assembled pose
-const GRIP_OPEN_DEG = -25;     // finger angle at grip servo 0 (relative to assembled pose)
-const GRIP_CLOSED_DEG = 22;    // finger angle at grip servo 270
-
-// Which parts ride on which joint. Everything not listed is fixed to the bench.
-const MEMBERS = {
-  base: ['turret_flange', 'turret_deck', 'electronics_mast', 'pi5_board', 'pca9685_board',
-    'shoulder_cheek_R', 'shoulder_cheek_L', 'servo_bridge_J2R', 'servo_bridge_J2L',
-    'servo_J2R', 'servo_J2L', 'bearing_shoulder_R', 'bearing_shoulder_L'],
-  shoulder: ['upper_arm_plate_R', 'upper_arm_plate_L', 'standoff_upper_1', 'standoff_upper_2',
-    'standoff_upper_3', 'standoff_upper_4'],
-  elbow: ['forearm_plate_R', 'forearm_plate_L', 'standoff_forearm_1', 'standoff_forearm_2',
-    'standoff_forearm_3', 'servo_bridge_J3R', 'servo_bridge_J3L', 'servo_J3R', 'servo_J3L',
-    'bearing_elbow_R', 'bearing_elbow_L', 'servo_bridge_J4', 'servo_J4',
-    'bearing_wrist_R', 'bearing_wrist_L'],
-  wrist: ['wrist_carrier_R', 'wrist_carrier_L', 'camera_mount', 'camera_module', 'servo_J5',
-    'hand_yoke', 'bearing_retainer', 'bearing_hand'],
-  roll: ['keeper', 'hand_hub', 'hand_frame', 'palm', 'servo_hand', 'distance_sensor', 'micro_switch'],
-  grip: ['spool', 'finger_1', 'finger_2', 'finger_3', 'pad_plate_1', 'pad_plate_2', 'pad_plate_3',
-    'rocker_1', 'rocker_2', 'rocker_3'],
-};
+const PAGE = document.body.dataset.page || 'sim';   // 'sim' or 'test'
 
 // ------------------------------------------------------------------ joints --
-// Arm joints store the angle from the assembled pose (servo centred, 1500 us).
-// Grip stores the servo angle directly (0 = open).
-// Ranges follow the motor notes; channels are a proposed wiring, not measured.
-const JOINTS = [
-  { id: 'base', name: 'Base', note: 'Turns the whole arm left and right', ch: [0], range: 270, keys: ['q', 'a'], dir: ['left', 'right'] },
-  { id: 'shoulder', name: 'Shoulder', note: 'Raises and lowers the upper arm (2 servos)', ch: [1, 2], range: 180, keys: ['w', 's'], dir: ['up', 'down'] },
-  { id: 'elbow', name: 'Elbow', note: 'Bends the forearm up and down (2 servos)', ch: [3, 4], range: 180, keys: ['e', 'd'], dir: ['up', 'down'] },
-  { id: 'wrist', name: 'Wrist pitch', note: 'Tilts the hand up and down', ch: [5], range: 180, keys: ['r', 'f'], dir: ['up', 'down'] },
-  { id: 'roll', name: 'Wrist roll', note: 'Twists the hand', ch: [6], range: 270, keys: ['t', 'g'], dir: ['↺', '↻'] },
-  { id: 'grip', name: 'Grip', note: 'Opens and closes the three fingers', ch: [7], range: 270, keys: ['y', 'h'], dir: ['close', 'open'], grip: true },
-];
-// Soft limits: how far the software lets each joint go, inside the servo's
-// travel. Defaults are the collision-free ranges measured from the home pose
-// with the original CAD (2026-12-02), minus a 3° margin. Arm joints are in
-// degrees from home; grip is servo degrees.
-const LIMIT_MARGIN = 3;
-const DEFAULT_LIMITS = {
-  base: [-135, 111], shoulder: [-35, 73], elbow: [-62, 90],
-  wrist: [-90, 90], roll: [-135, 135], grip: [0, 270],
-};
-const LIMITS_KEY = 'arm-sim-limits-v1';
+// Joint list, geometry and default limits live in arm-data.js (shared with the dimensions page).
+// The test page keeps its own limits, so trying a modified part never changes
+// the simulator's.
+const LIMITS_KEY = PAGE === 'test' ? 'arm-sim-limits-test-v1' : 'arm-sim-limits-v1';
 let savedLimits = {};
 try { savedLimits = JSON.parse(localStorage.getItem(LIMITS_KEY) || '{}'); } catch { savedLimits = {}; }
 for (const j of JOINTS) {
@@ -210,7 +163,7 @@ async function load() {
     (stlParts[base] ||= { file, meshes: [], volume: p.volume_cm3 }).meshes.push(meshes[p.name]);
   }
   setupCollisions();
-  buildPartsPanel();
+  if (partsEl) buildPartsPanel();
   frameVisible();
 }
 
@@ -587,9 +540,9 @@ document.getElementById('home').onclick = goHome;
 // First-visit hint
 const hintEl = document.getElementById('hint');
 const HINT_KEY = 'arm-sim-hint-seen';
-hintEl.hidden = !!localStorage.getItem(HINT_KEY);
-const dismissHint = () => { hintEl.hidden = true; localStorage.setItem(HINT_KEY, '1'); };
-document.getElementById('hintOk').onclick = dismissHint;
+if (hintEl) hintEl.hidden = !!localStorage.getItem(HINT_KEY);
+const dismissHint = () => { if (hintEl) hintEl.hidden = true; localStorage.setItem(HINT_KEY, '1'); };
+document.getElementById('hintOk')?.addEventListener('click', dismissHint);
 
 const held = new Set();
 let shift = false;
@@ -768,7 +721,7 @@ function buildPartsPanel() {
   renderParts();
 }
 function renderParts() {
-  if (!partsEl.bySec) return;
+  if (!partsEl?.bySec) return;
   for (const box of partsEl.querySelectorAll('input[data-part]')) box.checked = meshes[box.dataset.part].visible;
   for (const [k, names] of Object.entries(partsEl.bySec)) {
     const box = partsEl.querySelector(`input[data-sec="${k}"]`);
@@ -780,17 +733,17 @@ function renderParts() {
   const hidden = Object.values(meshes).filter(m => !m.visible).length;
   document.getElementById('hiddenCount').textContent = hidden ? `${hidden} hidden` : 'all shown';
 }
-document.getElementById('showAll').onclick = () => {
+document.getElementById('showAll')?.addEventListener('click', () => {
   setVisible(Object.keys(meshes), true);
   for (const r of partsEl.querySelectorAll('.part.focused')) r.classList.remove('focused');
   frameVisible();
-};
-document.getElementById('isolate').onclick = () => {
+});
+document.getElementById('isolate')?.addEventListener('click', () => {
   const keep = Object.keys(meshes).filter(n => groupOf[n] === selected);
   setVisible(Object.keys(meshes), false);
   setVisible(keep, true);
   frameVisible();
-};
+});
 
 // ------------------------------------------------------ part name on hover --
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
@@ -931,6 +884,9 @@ function centreOnOriginal(base) {
 const mm = v => `${v.x.toFixed(0)}×${v.y.toFixed(0)}×${v.z.toFixed(0)}`;
 function renderMods() {
   const items = Object.entries(stlParts).filter(([, i]) => i.mod);
+  document.getElementById('modsEmpty').hidden = items.length > 0;
+  document.getElementById('rangeBox').hidden = !items.length;
+  rangeOut.innerHTML = '';
   modsEl.innerHTML = items.map(([base, i]) => {
     const dv = i.mod.vol - i.volume;
     const dg = dv * PETG_G_PER_CM3 * PRINT_FILL;
@@ -949,21 +905,58 @@ function renderMods() {
   }).join('');
 }
 const escapeHtml = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-modsEl.addEventListener('click', e => {
+modsEl?.addEventListener('click', e => {
   const a = e.target.dataset.a, base = e.target.closest('li')?.dataset.base;
   if (a === 'revert') revertModified(base);
   if (a === 'centre') centreOnOriginal(base);
 });
 
-document.getElementById('file').addEventListener('change', e => { handleFiles(e.target.files); e.target.value = ''; });
 let dragDepth = 0;
-addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) { dragDepth++; dropEl.hidden = false; } });
-addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; dropEl.hidden = true; } });
-addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', e => {
-  e.preventDefault(); dragDepth = 0; dropEl.hidden = true;
-  if (!collider) { notify('Still loading. Drop it again in a moment.'); return; }
-  handleFiles(e.dataTransfer.files);
+addEventListener('dragover', e => e.preventDefault());   // never let the browser open a dropped file
+if (PAGE === 'test') {
+  document.getElementById('file').addEventListener('change', e => { handleFiles(e.target.files); e.target.value = ''; });
+  addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) { dragDepth++; dropEl.hidden = false; } });
+  addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; dropEl.hidden = true; } });
+  addEventListener('drop', e => {
+    e.preventDefault(); dragDepth = 0; dropEl.hidden = true;
+    if (!collider) { notify('Still loading. Drop it again in a moment.'); return; }
+    handleFiles(e.dataTransfer.files);
+  });
+} else {
+  addEventListener('drop', e => { e.preventDefault(); notify('To try a modified STL, open the "Test a part" page.'); });
+}
+
+// Test page: sweep every joint from home with the modified parts in place and
+// compare each joint's range with the original CAD's.
+const rangeBtn = document.getElementById('rangeCheck');
+const rangeOut = document.getElementById('rangeOut');
+rangeBtn?.addEventListener('click', async () => {
+  if (!collider) return;
+  rangeBtn.disabled = true;
+  rangeOut.innerHTML = '<p class="dim">Checking each joint… this takes a few seconds.</p>';
+  const home = Object.fromEntries(JOINTS.map(j => [j.id, j.home]));
+  const atHome = collidesAt(home);
+  if (atHome) {
+    rangeOut.innerHTML = `<p class="note-bad">Your part already collides in the home pose
+      (${atHome.map(h => `${pretty(h.a.userData.name)} hits ${pretty(h.b.userData.name)}`).slice(0, 3).join('; ')}).
+      Fix that first; the ranges can't be measured from a colliding pose.</p>`;
+    rangeBtn.disabled = false;
+    return;
+  }
+  for (const j of JOINTS) await measureJoint(j, home);
+  const rng = (lo, hi, j) => `${fmtJ(j, lo)} to ${fmtJ(j, hi)}`;
+  const rows = JOINTS.map(j => {
+    const [olo, ohi] = DEFAULT_LIMITS[j.id];
+    const d = (j.hi - j.lo) - (ohi - olo);
+    const cls = d < -0.5 ? 'worse' : d > 0.5 ? 'better' : '';
+    const txt = Math.abs(d) < 0.5 ? 'same' : `${d > 0 ? '+' : ''}${d.toFixed(0)}°`;
+    return `<tr class="${cls}"><td>${j.name}</td><td>${rng(olo, ohi, j)}</td><td>${rng(j.lo, j.hi, j)}</td><td>${txt}</td></tr>`;
+  }).join('');
+  rangeOut.innerHTML = `<table class="ranges"><thead><tr><th>Joint</th><th>Original</th><th>With your parts</th><th>Change</th></tr></thead>
+    <tbody>${rows}</tbody></table>
+    <p class="dim small">Ranges are where parts first touch, ${LIMIT_MARGIN}° inside, starting from home. The joints on the
+      right now use these limits on this page only.</p>`;
+  rangeBtn.disabled = false;
 });
 
 // ---------------------------------------------------------------- loop ----
