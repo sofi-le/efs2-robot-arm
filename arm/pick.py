@@ -32,7 +32,7 @@ def hand_dir(x: float, y: float, pitch: float) -> tuple[float, float, float]:
     return (math.cos(b) * math.cos(p), math.sin(b) * math.cos(p), math.sin(p))
 
 
-def plan_grasp(x: float, y: float, z: float, limits=None) -> dict:
+def plan_grasp(x: float, y: float, z: float, limits=None, pitch=None) -> dict:
     """Waypoints (joint angles) to grab a fruit centred at (x, y, z).
 
     The hand slides in along its own axis, so the fingers close around the
@@ -43,7 +43,8 @@ def plan_grasp(x: float, y: float, z: float, limits=None) -> dict:
     target = (x, y, z)
     lift = (x, y, z + LIFT_MM)
     offsets = [-APPROACH_MM + i * STEP_MM for i in range(int((APPROACH_MM + PUSH_PAST_MM) / STEP_MM) + 1)]
-    for p in ik.PITCHES:
+    order = ([pitch] if pitch is not None else []) + [q for q in ik.PITCHES if q != pitch]
+    for p in order:
         d = hand_dir(x, y, p)
         sol = {}
         for off in offsets:

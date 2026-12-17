@@ -10,14 +10,28 @@ import argparse
 import sys
 import time
 
-from arm import ik, pick
+from arm import ik, pick, wristcam
 from arm.calibration import DEFAULT_PATH, Calibration, LimitError
 from arm.motion import Arm
 from arm.power import make_power, make_switch, power_up, shutdown, sigterm_as_interrupt
 from arm.pwm import make_driver
 from vision import detect as det
-from vision.camera import FileCamera, RealSenseCamera, WebCamera
+from vision.camera import FileCamera, PiCamera, RealSenseCamera, WebCamera
 from vision.geometry import BENCH_Z_MM, CameraToArm, deproject, on_plane
+
+
+class NoView:
+    def show(self, *a, **k):
+        pass
+
+    def set(self, **k):
+        pass
+
+    def say(self, msg):
+        print(msg)
+
+    def close(self):
+        pass
 
 
 def fruit_points(frame, dets, cam2arm, base_deg, centre_z):
@@ -40,6 +54,32 @@ def go(arm, goal, limits):
         arm.move(j, goal[j])
 
 
+def wrist_centre(arm, wcam, detector, cfg, target, limits, view):
+    """Aim the wrist camera at the fruit and correct its position. Returns (target, pitch)."""
+    pitch = None
+    for i in range(wristcam.TRIES):
+        look = wristcam.look_pose(target, pitch, limits)
+        pitch = round(wristcam._hand_pitch(look), 6)
+        go(arm, look, limits)
+        time.sleep(0.3)
+        frame = wcam.read()
+        dets = detector(frame.color, None, cfg)
+        from vision.live import annotate
+        view.show("wrist", *annotate(frame, dets, crosshair=True))
+        if not dets:
+            view.say("  wrist camera: no fruit in view, keeping the turret estimate")
+            break
+        intr = frame.intrinsics
+        d = min(dets, key=lambda d: (d.center_px[0] - intr.cx) ** 2 + (d.center_px[1] - intr.cy) ** 2)
+        err = ((d.center_px[0] - intr.cx) ** 2 + (d.center_px[1] - intr.cy) ** 2) ** 0.5
+        target = tuple(float(v) for v in wristcam.corrected(target, look, d.center_px, intr))
+        view.say(f"  wrist camera: {err:.0f} px off, now x {target[0]:.0f}, y {target[1]:.0f}, z {target[2]:.0f}")
+        view.set(target=[round(v) for v in target])
+        if err < wristcam.TOL_PX:
+            break
+    return target, pitch
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0],
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -56,6 +96,8 @@ def main():
     p.add_argument("--plan-only", action="store_true", help="detect and plan, don't move")
     p.add_argument("--fake", action="store_true", help="no hardware: print instead")
     p.add_argument("--yes", action="store_true", help="don't ask before picking")
+    p.add_argument("--no-wrist", action="store_true", help="skip the wrist camera check")
+    p.add_argument("--view", action="store_true", help="live view in your laptop's browser")
     p.add_argument("--file", default=DEFAULT_PATH, help="calibration file")
     args = p.parse_args()
     plan_only = args.plan_only or (args.image and not args.fake)
@@ -75,6 +117,10 @@ def main():
 
     cam = (FileCamera(args.image) if args.image else
            RealSenseCamera() if args.realsense else WebCamera(args.webcam))
+    view = NoView()
+    if args.view:
+        from vision.live import LiveView
+        view = LiveView()
     arm = power = switch = driver = None
     if not plan_only:
         sigterm_as_interrupt()
@@ -82,11 +128,14 @@ def main():
         power = make_power(args.fake, verbose=args.fake)
         switch = make_switch(args.fake)
         arm = Arm(driver, Calibration.load(args.file))
+        view.watch = lambda: {"joints": dict(arm.angles),
+                              "palm switch": "pressed" if switch.is_pressed else "open"}
     failed = False
     try:
         if arm:
             power_up(driver, power)
-            print("Home, then look pose...")
+            view.set(stage="home, then look")
+            view.say("Home, then look pose...")
             for j in ("grip", "roll", "wrist", "elbow", "shoulder", "base"):
                 arm.home(j)
         plan = target = None
@@ -95,31 +144,59 @@ def main():
                 go(arm, dict(pick.LOOK_POSE, base=b), limits)
                 time.sleep(0.5)                    # let the arm stop shaking
             frame = cam.read()
-            found = fruit_points(frame, detector(frame.color, frame.depth_m, cfg), cam2arm, b, centre_z)
-            print(f"base {b:+.0f}: {len(found)} fruit seen")
+            dets = detector(frame.color, frame.depth_m, cfg)
+            found = fruit_points(frame, dets, cam2arm, b, centre_z)
+            from vision.live import annotate, depth_image
+            view.show("turret", *annotate(frame, dets, cam2arm, b, centre_z))
+            if frame.depth_m is not None:
+                view.show("turret depth", depth_image(frame.depth_m))
+            view.set(stage="looking", base=b)
+            view.say(f"base {b:+.0f}: {len(found)} fruit seen")
             for score, pt, d in found:
                 try:
                     plan = pick.plan_grasp(*pt, limits=limits)
                     target = pt
-                    print(f"  {d.color} ({score:.2f}) at x {pt[0]:.0f}, y {pt[1]:.0f}, "
-                          f"z {pt[2]:.0f} mm, hand {plan['pitch']} deg")
+                    view.say(f"  {d.color} ({score:.2f}) at x {pt[0]:.0f}, y {pt[1]:.0f}, "
+                             f"z {pt[2]:.0f} mm, hand {plan['pitch']} deg")
+                    view.set(target=[round(v) for v in pt], hand=plan["pitch"])
                     break
                 except ik.Unreachable as e:
-                    print(f"  {d.color} at ({pt[0]:.0f}, {pt[1]:.0f}, {pt[2]:.0f}): {e}")
+                    view.say(f"  {d.color} at ({pt[0]:.0f}, {pt[1]:.0f}, {pt[2]:.0f}): {e}")
             if plan:
                 break
         if not plan:
-            print("Nothing reachable found.")
+            view.say("Nothing reachable found.")
+            view.set(stage="nothing reachable")
             failed = True
             return
         print(f"Simulator check: open hud/index.html#reach={target[0]:.0f},{target[1]:.0f},{target[2]:.0f}")
         if plan_only:
+            if args.view:
+                view.set(stage="planned (plan only)")
+                input("Plan only: live view stays up. Press Enter to quit.")
             return
         if not (args.yes or args.fake) and input("Pick it? [y/N] ").strip().lower() != "y":
             return
 
+        wcam = None
+        if not (args.no_wrist or args.fake):
+            try:
+                wcam = PiCamera()
+            except Exception as e:
+                print(f"wrist camera not available ({e}); going on the turret estimate")
+        if wcam:
+            view.set(stage="wrist camera check")
+            view.say("Checking with the wrist camera...")
+            arm.move("grip", arm.cal["grip"].limits[0])
+            try:
+                target, pitch = wrist_centre(arm, wcam, detector, cfg, target, limits, view)
+                plan = pick.plan_grasp(*target, limits=limits, pitch=pitch)
+            finally:
+                wcam.close()
+
         approach = plan["approach"]
-        print("Approaching...")
+        view.set(stage="approaching")
+        view.say("Approaching...")
         go(arm, approach[0], limits)
         arm.move("grip", arm.cal["grip"].limits[0])            # open
         for i, pose in enumerate(approach[1:], 1):
@@ -131,15 +208,18 @@ def main():
                 break
         deg = arm.grab(switch)
         if deg is None:
-            print("Missed: nothing touched the palm. Backing out.")
+            view.set(stage="missed, backing out")
+            view.say("Missed: nothing touched the palm. Backing out.")
             for pose in reversed(approach[:i]):
                 for j in pick.ARM_JOINTS:
                     arm.move(j, pose[j])
             failed = True
             return
-        print(f"Gripped at {deg:g} deg. Lifting.")
+        view.set(stage="gripped, lifting", grip=deg)
+        view.say(f"Gripped at {deg:g} deg. Lifting.")
         for j in ("shoulder", "elbow", "wrist"):
             arm.move(j, plan["lift"][j])
+        view.set(stage="holding")
         if not args.fake:
             input("Holding. Put something under it and press Enter to let go.")
         arm.move("grip", arm.cal["grip"].limits[0])
@@ -150,6 +230,7 @@ def main():
         pass
     finally:
         cam.close()
+        view.close()
         if arm:
             shutdown(driver, power)
             power.close()
