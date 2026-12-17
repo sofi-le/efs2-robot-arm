@@ -442,7 +442,7 @@ def main():
     elif args.demo:
         robot.turret = CamLoop("turret (demo)", DemoTurret(), True, robot)
     if args.wrist:
-        robot.wrist = CamLoop("wrist", SimWristCam(robot) if args.fake else PiCamera(), False, robot)
+        robot.wrist = CamLoop("wrist", PiCamera(), False, robot)
     elif args.fake and args.demo:
         robot.wrist = CamLoop("wrist (simulated)", SimWristCam(robot), False, robot)
     view.say("Ready." + (" FAKE mode: nothing real moves." if args.fake else " Servo power is OFF."))
