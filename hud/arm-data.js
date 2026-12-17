@@ -1,20 +1,18 @@
-// Arm geometry, joints and default limits, shared by every page.
+// Arm geometry, joints and default limits
 
-// Assembly coordinates are mm with z up, as in the assembly guide.
-// Pivots are the bearing centres from the guide.
+// Assembly coordinates are mm with z up
 export const PIV = {
   base: [0, 0, 0],
   shoulder: [0, 0, 106],
   elbow: [139.45, 0, 194.2],
   wrist: [228, 0, 106],
-  roll: [0, 0, 106],          // roll axis runs along x through y=0, z=106
+  roll: [0, 0, 106],        
 };
-export const BENCH_Z = -144;          // underside of the riser
-export const TIP_X = 440;             // fingertips, assembled pose
-export const GRIP_OPEN_DEG = -25;     // finger angle at grip servo 0 (relative to assembled pose)
-export const GRIP_CLOSED_DEG = 22;    // finger angle at grip servo 270
+export const BENCH_Z = -144;         
+export const TIP_X = 440;          
+export const GRIP_OPEN_DEG = -25;   
+export const GRIP_CLOSED_DEG = 22;  
 
-// Which parts ride on which joint. Everything not listed is fixed to the bench.
 export const MEMBERS = {
   base: ['turret_flange', 'turret_deck', 'electronics_mast', 'pi5_board', 'pca9685_board',
     'shoulder_cheek_R', 'shoulder_cheek_L', 'servo_bridge_J2R', 'servo_bridge_J2L',
@@ -35,26 +33,24 @@ export const MEMBERS = {
 
 // Arm joints store the angle from the assembled pose (servo centred, 1500 us).
 // Grip stores the servo angle directly (0 = open).
-// Ranges follow the motor notes; channels are a proposed wiring, not measured.
+// first servo of a pair is the right-hand one (shoulder R = 0, elbow R = 1)
 export const JOINTS = [
-  { id: 'base', name: 'Base', note: 'Turns the whole arm left and right', ch: [0], range: 270, keys: ['q', 'a'], dir: ['left', 'right'] },
-  { id: 'shoulder', name: 'Shoulder', note: 'Raises and lowers the upper arm (2 servos)', ch: [1, 2], range: 180, keys: ['w', 's'], dir: ['up', 'down'] },
-  { id: 'elbow', name: 'Elbow', note: 'Bends the forearm up and down (2 servos)', ch: [3, 4], range: 180, keys: ['e', 'd'], dir: ['up', 'down'] },
-  { id: 'wrist', name: 'Wrist pitch', note: 'Tilts the hand up and down', ch: [5], range: 180, keys: ['r', 'f'], dir: ['up', 'down'] },
-  { id: 'roll', name: 'Wrist roll', note: 'Twists the hand', ch: [6], range: 270, keys: ['t', 'g'], dir: ['↺', '↻'] },
-  { id: 'grip', name: 'Grip', note: 'Opens and closes the three fingers', ch: [7], range: 270, keys: ['y', 'h'], dir: ['close', 'open'], grip: true },
+  { id: 'base', name: 'Base', note: 'Turns the whole arm left and right', ch: [3], range: 270, keys: ['q', 'a'], dir: ['left', 'right'] },
+  { id: 'shoulder', name: 'Shoulder', note: 'Raises and lowers the upper arm (2 servos)', ch: [0, 12], range: 180, keys: ['w', 's'], dir: ['up', 'down'] },
+  { id: 'elbow', name: 'Elbow', note: 'Bends the forearm up and down (2 servos)', ch: [1, 2], range: 180, keys: ['e', 'd'], dir: ['up', 'down'] },
+  { id: 'wrist', name: 'Wrist pitch', note: 'Tilts the hand up and down', ch: [14], range: 180, keys: ['r', 'f'], dir: ['up', 'down'] },
+  { id: 'roll', name: 'Wrist roll', note: 'Twists the hand', ch: [15], range: 270, keys: ['t', 'g'], dir: ['↺', '↻'] },
+  { id: 'grip', name: 'Grip', note: 'Opens and closes the three fingers', ch: [13], range: 270, keys: ['y', 'h'], dir: ['close', 'open'], grip: true },
 ];
-// Soft limits: how far the software lets each joint go, inside the servo's
-// travel. Defaults are the collision-free ranges measured from the home pose
-// with the original CAD (2026-12-02), minus a 3° margin. Arm joints are in
-// degrees from home; grip is servo degrees.
+// Soft limits: how far the software lets each joint go, inside the servo's travel. 
+// Defaults are the collision-free ranges measured from the home pose
+
 export const LIMIT_MARGIN = 3;
 export const DEFAULT_LIMITS = {
   base: [-135, 111], shoulder: [-35, 73], elbow: [-62, 90],
   wrist: [-90, 90], roll: [-135, 135], grip: [0, 270],
 };
 
-// Sections used in the parts lists, in arm order.
 export const SECTIONS = [
   ['fixed', 'Base stand'], ['base', 'Turret'], ['shoulder', 'Upper arm'], ['elbow', 'Forearm'],
   ['wrist', 'Wrist'], ['roll', 'Hand'], ['fingers', 'Fingers'],
