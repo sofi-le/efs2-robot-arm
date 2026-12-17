@@ -6,6 +6,10 @@ import time
 from .calibration import Calibration
 
 
+class Stopped(Exception):
+    pass
+
+
 class Arm:
     def __init__(self, driver, cal: Calibration, step_deg: float = 1.0,
                  step_delay_s: float = 0.02, sleep=time.sleep):
@@ -16,6 +20,11 @@ class Arm:
         self.sleep = sleep
         # None = unknown, so the next move jumps instead of ramping
         self.angles: dict[str, float | None] = {jid: None for jid in cal.joints}
+        self.should_stop = None             # callable: True = stop moving now
+
+    def _check(self):
+        if self.should_stop is not None and self.should_stop():
+            raise Stopped("stopped")
 
     def _send(self, jid: str, deg: float, check_limits: bool = True):
         # both servos of a pair in the same step
@@ -34,6 +43,7 @@ class Arm:
             return
         n = max(1, int(abs(deg - cur) / self.step_deg))
         for i in range(1, n + 1):
+            self._check()
             self._send(jid, cur + (deg - cur) * i / n, check_limits)
             self.sleep(self.step_delay_s)
 
@@ -47,6 +57,7 @@ class Arm:
             self.move("grip", lo)
         deg = self.angles["grip"]
         while not switch.is_pressed:
+            self._check()
             if deg >= hi:
                 self.move("grip", lo)
                 return None

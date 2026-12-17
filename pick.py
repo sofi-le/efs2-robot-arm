@@ -58,7 +58,11 @@ def wrist_centre(arm, wcam, detector, cfg, target, limits, view):
     """Aim the wrist camera at the fruit and correct its position. Returns (target, pitch)."""
     pitch = None
     for i in range(wristcam.TRIES):
-        look = wristcam.look_pose(target, pitch, limits)
+        try:
+            look = wristcam.look_pose(target, pitch, limits)
+        except ik.Unreachable as e:
+            view.say(f"  wrist camera can't look at it ({e}); keeping the turret estimate")
+            return target, pitch
         pitch = round(wristcam._hand_pitch(look), 6)
         go(arm, look, limits)
         time.sleep(0.3)

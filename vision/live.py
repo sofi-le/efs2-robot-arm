@@ -85,8 +85,10 @@ def local_ip() -> str:
 
 
 class LiveView:
-    def __init__(self, port: int = 8000, max_width: int = 800):
+    def __init__(self, port: int = 8000, max_width: int = 800, page: str | None = None):
         self.max_width = max_width
+        self.page = page or PAGE
+        self.on_post = None                 # callable(path, data) -> dict
         self.feeds: dict[str, dict] = {}
         self.state: dict = {}
         self.lines: list[str] = []
@@ -154,13 +156,22 @@ class LiveView:
 
             def do_GET(self):
                 if self.path in ("/", "/index.html"):
-                    self._send(PAGE.encode(), "text/html; charset=utf-8")
+                    self._send(view.page.encode(), "text/html; charset=utf-8")
                 elif self.path.startswith("/state.json"):
                     self._send(json.dumps(view._snapshot(), default=float).encode(), "application/json")
                 elif self.path.startswith("/feed/"):
                     self._stream(self.path[len("/feed/"):])
                 else:
                     self.send_error(404)
+
+            def do_POST(self):
+                n = int(self.headers.get("Content-Length") or 0)
+                try:
+                    data = json.loads(self.rfile.read(n) or b"{}")
+                    out = view.on_post(self.path, data) if view.on_post else {"error": "read only"}
+                except Exception as e:
+                    out = {"error": str(e)}
+                self._send(json.dumps(out, default=float).encode(), "application/json")
 
             def _stream(self, quoted):
                 from urllib.parse import unquote

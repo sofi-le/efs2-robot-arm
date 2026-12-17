@@ -7,7 +7,7 @@ from . import ik
 
 CAM_ALONG_MM = -7.5     # lens from the wrist pivot, along the hand (CAD)
 CAM_UP_MM = 42.5        # lens above the hand's centre line (CAD)
-LOOK_MM = 300.0         # lens to fruit when looking (past the finger tips)
+LOOK_MM = (300.0, 260.0, 350.0, 400.0)   # lens to fruit when looking, tried in order (tips are at 220)
 FLIPPED = False         # True if the camera is mounted upside down
 TOL_PX = 10.0
 TRIES = 3
@@ -61,17 +61,19 @@ def project(p, angles, intr):
 
 
 def look_pose(target, pitch=None, limits=None):
-    """Joint angles that put the fruit on the camera's centre line, LOOK_MM away."""
+    """Joint angles that put the fruit on the camera's centre line, one of LOOK_MM away."""
     limits = limits or ik.default_limits()
     base = math.degrees(math.atan2(target[1], target[0]))
     reasons = []
-    for p in ([pitch] if pitch is not None else []) + [q for q in ik.PITCHES if q != pitch]:
-        fwd, up, _ = _axes(base, p)
-        grab = _add(_add(target, fwd, ik.L3 - CAM_ALONG_MM - LOOK_MM), up, -CAM_UP_MM)
-        try:
-            return ik.solve(*grab, pitch=p, limits=limits)[0]
-        except ik.Unreachable as e:
-            reasons.append(str(e))
+    pitches = [pitch] if pitch is not None else ik.PITCHES
+    for dist in LOOK_MM:
+        for p in pitches:
+            fwd, up, _ = _axes(base, p)
+            grab = _add(_add(target, fwd, ik.L3 - CAM_ALONG_MM - dist), up, -CAM_UP_MM)
+            try:
+                return ik.solve(*grab, pitch=p, limits=limits)[0]
+            except ik.Unreachable as e:
+                reasons.append(str(e))
     raise ik.Unreachable("no pose lets the wrist camera see it: " + reasons[0])
 
 

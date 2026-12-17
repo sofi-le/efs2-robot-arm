@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Arm control</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--bg:#101316;--card:#1a1f24;--line:#2b3238;--dim:#8a95a0;--ok:#4caf7a;--bad:#e5534b;--warn:#d9a441;--acc:#3d8bfd}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.4 system-ui,sans-serif;background:var(--bg);color:#e6e9ec}
+header{position:sticky;top:0;z-index:2;display:flex;gap:12px;align-items:center;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
+h1{font-size:17px;margin:0 8px 0 0}
+#conn{color:var(--dim);font-size:13px}#conn.bad{color:var(--bad)}
+#mode{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--line)}
+.grow{flex:1}
+button{font:inherit;color:inherit;background:#262d34;border:1px solid #38414a;border-radius:8px;padding:7px 11px;cursor:pointer}
+button:hover:not(:disabled){background:#303841}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+#stop{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:700;padding:9px 22px;letter-spacing:.05em}
+#power.on{background:var(--ok);border-color:var(--ok);color:#06140c}
+main{display:grid;grid-template-columns:1fr 380px;gap:16px;padding:16px}
+#feeds{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:16px;align-content:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:16px}
+#feeds .card{margin:0}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:0 0 10px;display:flex;justify-content:space-between;gap:8px}
+img{width:100%;border-radius:6px;background:#000;display:block}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px;font-variant-numeric:tabular-nums}
+td,th{text-align:left;padding:3px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--dim);font-weight:500}.none{color:var(--dim);margin-top:8px}
+.steps{display:grid;grid-template-columns:1fr;gap:6px}
+.steps button{text-align:left;display:flex;gap:10px;align-items:center}
+.steps b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--line);font-size:12px;flex:none}
+.steps small{color:var(--dim);margin-left:auto}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.status{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}
+.status dt{color:var(--dim)}.status dd{margin:0;font-variant-numeric:tabular-nums}
+.joint{display:grid;grid-template-columns:72px 52px 1fr 54px;gap:8px;align-items:center;margin:5px 0;font-variant-numeric:tabular-nums}
+.bar{height:8px;background:var(--line);border-radius:4px;position:relative}
+.bar i{position:absolute;top:-3px;width:3px;height:14px;background:var(--ok);border-radius:2px}
+kbd{font:12px ui-monospace,monospace;background:#262d34;border:1px solid #38414a;border-bottom-width:2px;border-radius:4px;padding:0 5px}
+kbd.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.set{display:grid;grid-template-columns:1fr 90px;gap:6px 10px;align-items:center}
+.set input[type=number]{width:90px}
+input{font:inherit;color:inherit;background:#0f1215;border:1px solid #38414a;border-radius:6px;padding:5px 7px}
+.reach{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:6px}
+.reach input{width:100%}
+#log{font:12px ui-monospace,monospace;height:230px;overflow:auto;white-space:pre-wrap;color:#c9d1d9}
+.busy{color:var(--warn)}.hint{color:var(--dim);font-size:12px;margin:8px 0 0}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--bad);color:#fff;padding:8px 14px;border-radius:8px;display:none}
+@media(max-width:1000px){main{grid-template-columns:1fr}}
+</style></head><body>
+<header>
+  <h1>Arm control</h1><span id="mode"></span><span id="conn">connecting...</span>
+  <span class="grow"></span>
+  <button id="power" title="Servo power relay">Power off</button>
+  <button id="stop" title="Stop all movement (Esc)">STOP</button>
+</header>
+<main>
+<section id="feeds"></section>
+<aside>
+  <div class="card"><h2>Status <span id="busy"></span></h2><dl class="status" id="status"></dl></div>
+
+  <div class="card"><h2>Pick a fruit</h2>
+    <div class="steps">
+      <button data-a="scan" class="m"><b>1</b>Find fruit<small>looks at 3 angles</small></button>
+      <button data-a="wrist" class="m"><b>2</b>Check with wrist camera<small>corrects the spot</small></button>
+      <button data-a="grab" class="m"><b>3</b>Reach in and grab<small>until the palm switch</small></button>
+      <button data-a="twist" class="m"><b>4</b>Twist off<small>wrist roll ± twist</small></button>
+      <button data-a="lift" class="m"><b>5</b>Lift</button>
+      <button data-a="basket" class="m"><b>6</b>Drop in basket</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button data-a="pick" class="m primary">Do it all</button>
+      <button data-a="find" title="Use the turret camera as it is now, no arm movement">Calculate location</button>
+      <button id="clear">Forget target</button>
+    </div>
+  </div>
+
+  <div class="card"><h2>Move</h2>
+    <div class="row">
+      <button data-a="home" class="m">Home</button>
+      <button data-a="look" data-args="[-30]" class="m">Look left</button>
+      <button data-a="look" data-args="[0]" class="m">Look ahead</button>
+      <button data-a="look" data-args="[30]" class="m">Look right</button>
+    </div>
+    <div class="row">
+      <button data-a="grip" data-args='["open"]' class="m">Open hand</button>
+      <button data-a="grip" data-args='["close"]' class="m">Close hand</button>
+      <button data-a="grip" data-args='["grab"]' class="m">Grab (stop at switch)</button>
+      <button data-a="twist" class="m">Twist</button>
+    </div>
+    <form class="reach" id="reach">
+      <input id="rx" type="number" placeholder="x mm" aria-label="x mm" required>
+      <input id="ry" type="number" placeholder="y mm" aria-label="y mm" required>
+      <input id="rz" type="number" placeholder="z mm" aria-label="z mm" required>
+      <button class="m">Reach</button>
+    </form>
+    <p class="hint">x forward, y left, z up, from the base. Same as the simulator.</p>
+  </div>
+
+  <div class="card"><h2>Joints <span>hold keys to drive</span></h2><div id="joints"></div>
+    <p class="hint">Shift = slow · <kbd>Space</kbd> open/close hand · <kbd>0</kbd> home · <kbd>Esc</kbd> STOP</p></div>
+
+  <div class="card"><h2>Settings</h2>
+    <div class="set">
+      <label for="s_stand">Stand height (mm)</label><input id="s_stand" type="number" data-s="stand">
+      <label for="s_fruit">Fruit size (mm)</label><input id="s_fruit" type="number" data-s="fruit">
+      <label for="s_speed">Key speed (deg/s)</label><input id="s_speed" type="number" data-s="speed">
+      <label for="s_twist_deg">Twist (deg)</label><input id="s_twist_deg" type="number" data-s="twist_deg">
+      <label for="s_twist">Twist when picking</label><input id="s_twist" type="checkbox" data-s="twist">
+      <label for="s_wrist_check">Wrist camera check</label><input id="s_wrist_check" type="checkbox" data-s="wrist_check">
+      <label for="s_detect">Detection on</label><input id="s_detect" type="checkbox" data-s="detect">
+    </div>
+  </div>
+
+  <div class="card"><h2>Log</h2><div id="log"></div></div>
+</aside>
+</main>
+<div id="toast" role="alert"></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const KEYS={base:['q','a','left','right'],shoulder:['w','s','up','down'],elbow:['e','d','up','down'],
+  wrist:['r','f','up','down'],roll:['t','g','↺','↻'],grip:['y','h','close','open']};
+const LIM={base:[-135,111],shoulder:[-35,73],elbow:[-62,90],wrist:[-90,90],roll:[-135,135],grip:[0,270]};
+let S={},made={},editing=null;
+
+function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',3000)}
+async function post(path,data){
+  try{const r=await(await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data||{})})).json();
+    if(r.error)toast(r.error);return r}catch(e){toast('No connection to the Pi')}}
+const act=(name,args=[])=>post('api/action',{name,args});
+
+document.querySelectorAll('[data-a]').forEach(b=>b.addEventListener('click',()=>act(b.dataset.a,b.dataset.args?JSON.parse(b.dataset.args):[])));
+$('stop').onclick=()=>post('api/stop');
+$('clear').onclick=()=>post('api/clear');
+$('power').onclick=()=>{
+  if(S.powered)act('power off');
+  else if(confirm('Turn servo power on? The arm will move to home. Keep clear.'))act('power on')};
+$('reach').onsubmit=e=>{e.preventDefault();act('reach',[+$('rx').value,+$('ry').value,+$('rz').value])};
+document.querySelectorAll('[data-s]').forEach(i=>{
+  i.addEventListener('focus',()=>editing=i);i.addEventListener('blur',()=>editing=null);
+  i.addEventListener('change',()=>post('api/settings',{[i.dataset.s]:i.type==='checkbox'?i.checked:+i.value}))});
+
+// joints panel
+$('joints').innerHTML=Object.keys(KEYS).map(j=>`<div class="joint"><span>${j}</span>
+  <span><kbd id="k_${KEYS[j][0]}">${KEYS[j][0].toUpperCase()}</kbd><kbd id="k_${KEYS[j][1]}">${KEYS[j][1].toUpperCase()}</kbd></span>
+  <div class="bar"><i id="b_${j}"></i></div><span id="v_${j}">off</span></div>`).join('');
+
+// keyboard driving: send held keys every 100 ms; the Pi stops if they stop coming
+const held=new Set();let shift=false;
+const keyJoint={};for(const[j,k]of Object.entries(KEYS)){keyJoint[k[0]]=[j,1];keyJoint[k[1]]=[j,-1]}
+function sendJog(){const keys={};for(const k of held){const[j,d]=keyJoint[k];keys[j]=(keys[j]||0)+d}
+  post('api/jog',{keys,fine:shift})}
+setInterval(()=>{if(held.size)sendJog()},100);
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'||e.metaKey||e.ctrlKey||e.altKey)return;
+  shift=e.shiftKey;const k=e.key.toLowerCase();
+  if(k==='escape'){post('api/stop');return}
+  if(k===' '){e.preventDefault();const g=S.joints&&S.joints.grip;act('grip',[g!=null&&g>135?'open':'close']);return}
+  if(k==='0'){act('home');return}
+  if(keyJoint[k]&&!held.has(k)){held.add(k);$('k_'+k)?.classList.add('on');sendJog()}});
+addEventListener('keyup',e=>{shift=e.shiftKey;const k=e.key.toLowerCase();
+  if(held.delete(k)){$('k_'+k)?.classList.remove('on');sendJog()}});
+addEventListener('blur',()=>{if(held.size){held.forEach(k=>$('k_'+k)?.classList.remove('on'));held.clear();sendJog()}});
+
+function feed(name){const c=document.createElement('div');c.className='card';
+  c.innerHTML=`<h2>${esc(name)}<span></span></h2><img alt="${esc(name)} camera"><div class="rows"></div>`;
+  c.querySelector('img').src='feed/'+encodeURIComponent(name);$('feeds').append(c);return c}
+function rows(list){if(!list)return'';if(!list.length)return'<div class="none">Nothing detected</div>';
+  const keys=[...new Set(list.flatMap(Object.keys))];
+  return'<table><tr>'+keys.map(k=>`<th>${esc(k)}</th>`).join('')+'</tr>'+list.map(r=>'<tr>'+keys.map(k=>
+    `<td>${esc(Array.isArray(r[k])?r[k].join(', '):r[k]??'')}</td>`).join('')+'</tr>').join('')+'</table>'}
+
+async function tick(){
+  try{
+    const s=await(await fetch('state.json',{cache:'no-store'})).json();const st=s.state;S=st;
+    $('conn').textContent='live';$('conn').className='';
+    $('mode').textContent=st.fake?'FAKE: nothing real moves':'REAL ARM';$('mode').style.background=st.fake?'#3a3320':'#3a2020';
+    for(const f of s.feeds){const c=made[f.name]||(made[f.name]=feed(f.name));
+      c.querySelector('h2 span').textContent=f.fps?f.fps+' fps':'';c.querySelector('.rows').innerHTML=rows(f.rows)}
+    $('power').textContent=st.powered?'Power ON':'Power off';$('power').className=st.powered?'on':'';
+    $('busy').innerHTML=st.busy?`<span class="busy">● ${esc(st.busy)}</span>`:'idle';
+    document.querySelectorAll('button.m').forEach(b=>b.disabled=!!st.busy||!st.powered);
+    document.querySelectorAll('[data-a="find"]').forEach(b=>b.disabled=!!st.busy||!st.cams.turret);
+    const t=st.target;
+    $('status').innerHTML=[['Power',st.powered?'on':'off'],['Palm switch',st['palm switch']],
+      ['Target',t?`x ${t[0]}, y ${t[1]}, z ${t[2]} mm`:'none'],['Hand angle',st.hand!=null?st.hand+'°':'–'],
+      ['Simulator',t?`#reach=${t.join(',')}`:'–'],
+      ['Cameras',Object.entries(st.cams).filter(([,v])=>v).map(([k])=>k).join(', ')||'none']]
+      .map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+    for(const[j,v]of Object.entries(st.joints||{})){const[a,b]=LIM[j];
+      $('v_'+j).textContent=v==null?'off':v.toFixed(1)+'°';
+      $('b_'+j).style.left=v==null?'-99px':`calc(${Math.max(0,Math.min(100,(v-a)/(b-a)*100))}% - 1px)`}
+    for(const i of document.querySelectorAll('[data-s]'))if(i!==editing){const v=st.settings[i.dataset.s];
+      if(i.type==='checkbox')i.checked=!!v;else i.value=v}
+    const log=$('log'),end=log.scrollTop+log.clientHeight>=log.scrollHeight-4;
+    log.textContent=s.log.join('\n');if(end)log.scrollTop=log.scrollHeight;
+  }catch(e){$('conn').textContent='lost connection: is control.py still running on the Pi?';$('conn').className='bad'}
+  setTimeout(tick,300)}
+tick();
+</script></body></html>
