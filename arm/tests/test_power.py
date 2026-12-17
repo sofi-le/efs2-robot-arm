@@ -1,4 +1,5 @@
-"""Run from the project root:  python3 -m unittest discover -s arm/tests -t ."""
+"""Tests for relay power and the palm switch."""
+
 import unittest
 
 from arm.calibration import default_calibration
@@ -8,8 +9,6 @@ from arm.pwm import FakeDriver
 
 
 class Ordered:
-    """Records driver and power calls in one list, to check their order."""
-
     def __init__(self):
         self.events = []
         drv, pwr = FakeDriver(), FakePower()
@@ -29,7 +28,7 @@ class Ordered:
 class PowerOrder(unittest.TestCase):
     def test_outputs_released_before_power_on(self):
         o = Ordered()
-        o.driver.set_us(1, 1700)                 # a stale pulse from before
+        o.driver.set_us(1, 1700)
         power_up(o.driver, o.power, sleep=lambda s: None)
         self.assertLess(o.events.index("release_all"), o.events.index("on"))
         self.assertTrue(all(v is None for v in o.driver.pulses.values()))

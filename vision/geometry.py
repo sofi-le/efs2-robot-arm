@@ -1,22 +1,4 @@
-"""Pixel + depth -> point in the camera -> point in the arm's coordinates.
-
-Camera coordinates (RealSense optical frame): x right, y down, z out of the
-lens, metres. Arm coordinates: the HUD/CAD frame, millimetres, z up, x along
-the arm's home direction, origin at the base pivot.
-
-The D455 sits on a pillar on the TURRET, centred behind the arm, so it turns
-with the base. Its transform is therefore stored in the turret frame (the arm
-frame with the base at 0): once measured, it stays right whatever the base
-angle. To get a point in the fixed arm frame, rotate by the base angle.
-
-The numbers below are a PLACEHOLDER built from rough measurements:
-  - lens 19 in (483 mm) above the turret top,
-  - 85 mm behind the base axis (new CAD: post behind the electronics mast),
-  - centred left-right,
-  - tilt: NOT MEASURED YET (aimed at the bench 250 mm in front of the base).
-Put the real tilt in TILT_DOWN_DEG, and later replace the whole thing with a
-measured camera_extrinsics.json (camera-to-arm calibration).
-"""
+"""Pixel + depth -> point in the camera -> point in the arm's coordinates."""
 from __future__ import annotations
 
 import json

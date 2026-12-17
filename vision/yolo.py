@@ -1,14 +1,6 @@
 """Pepper detection with a trained YOLO model (Ultralytics).
 
-Gives the same Detection objects as the colour detector, so depth, arm
-coordinates and drawing work unchanged. Works with box models (yolo11n.pt)
-and segmentation models (yolo11n-seg.pt); with segmentation the pepper's
-outline is used for its centre and depth, which is more accurate.
-
-Train it first: see vision/YOLO.md. Then:
     python3 detect_peppers.py --image photo.jpg --yolo peppers.pt
-
-On the Pi 5, export to NCNN for speed and pass the exported folder instead:
     yolo export model=peppers.pt format=ncnn      ->  peppers_ncnn_model/
 """
 from __future__ import annotations

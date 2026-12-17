@@ -71,12 +71,10 @@ G.elbow = makeJoint(G.shoulder.inner, PIV.elbow);
 G.wrist = makeJoint(G.elbow.inner, PIV.wrist);
 G.roll = makeJoint(G.wrist.inner, PIV.roll);
 const tipMarker = new THREE.Object3D();
-tipMarker.position.set(TIP_X - 25, 0, PIV.roll[2]);   // between the finger pads
+tipMarker.position.set(TIP_X - 25, 0, PIV.roll[2]);   
 G.roll.inner.add(tipMarker);
 
-// ------------------------------------------------------------------ colours --
-// The guide uses two greens for alternating printed parts; show them as the
-// planned forest green / white PETG.
+
 const PRINT_COLORS = { '#00ae42': '#2b5f43', '#0a8a3a': '#e4e6e1' };
 const meshes = {};          // name -> mesh
 const groupOf = {};         // name -> joint id or 'fixed'
@@ -90,7 +88,7 @@ function applyTheme() {
   }
 }
 
-// ------------------------------------------------------------------ loading --
+
 const loadMsg = document.getElementById('loadmsg');
 const stlLoader = new STLLoader();
 const stlCache = new Map();
@@ -106,7 +104,7 @@ async function loadBin(url) {
   return g;
 }
 
-const fingerRig = {};       // '1'..'3' -> {pivot, axis, sign, joint, padHome}
+const fingerRig = {};     
 let spoolJoint = null;
 
 async function load() {
@@ -168,11 +166,11 @@ async function load() {
   frameVisible();
 }
 
-// --------------------------------------------------------------- collisions --
-const stlParts = {};        // STL base name ('palm') -> {file, meshes, volume}
+// collisions
+const stlParts = {};  
 let collider = null;
 let hits = [];
-let baseline = new Set();   // part pairs already overlapping in the assembled CAD
+let baseline = new Set();   
 let homeOverlaps = [];
 let collKey = '', collAt = 0, collMs = 0, collVersion = 0;
 const pairKey = (a, b) => [a.userData.name, b.userData.name].sort().join('|');
@@ -184,8 +182,7 @@ function rigidGroup(name) {
   return groupOf[name] || 'fixed';
 }
 
-// Joint zones: contact this close to a joint axis is the joint itself
-// (journal in bearing, horn on shaft, finger on pin) and is not a collision.
+// Joint zones
 const zoneLines = {};
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion();
 function axisLine(outer, localAxis, radius) {
@@ -204,7 +201,7 @@ function updateZones() {
 }
 const nearLine = (pt, l) => _v.copy(pt).sub(l.p).cross(l.a).length() < l.r;
 const ZONES = {
-  base: pt => Math.hypot(pt.x, pt.y) < 70 && pt.z < 85,      // slewing ring + base servo
+  base: pt => Math.hypot(pt.x, pt.y) < 70 && pt.z < 85,  
   shoulder: pt => nearLine(pt, zoneLines.shoulder),
   elbow: pt => nearLine(pt, zoneLines.elbow),
   wrist: pt => nearLine(pt, zoneLines.wrist),
@@ -232,7 +229,6 @@ function runCheck(opts) {
 
 function setupCollisions() {
   collider = new Collider(root, ZONES);
-  // Slewing-ring balls and cages live inside the bearing; they can't clash with anything printed.
   const SKIP = /^(balls_|ball_cage_)/;
   for (const [name, m] of Object.entries(meshes)) if (!SKIP.test(name)) collider.add(m, rigidGroup(name));
   // Baseline: the assembled pose exactly as drawn in CAD (fingers at 0°).
@@ -264,7 +260,7 @@ const SECTION = { fixed: 'base stand', base: 'turret', shoulder: 'upper arm', el
 const ORDER = Object.keys(SECTION);
 const collEl = document.getElementById('coll');
 let hoverPair = null;
-// One row per pair of arm sections, listing the parts involved on each side.
+
 function collGroups(list) {
   const groups = new Map();
   for (const h of list) {
@@ -301,7 +297,7 @@ collEl.addEventListener('mouseover', e => {
 });
 collEl.addEventListener('mouseleave', () => { hoverPair = null; highlight(); });
 
-// --------------------------------------------------------------- kinematics --
+// kinematics
 function applyPose() {
   G.base.outer.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), J.base.cur * D2R);
   const pitch = new THREE.Vector3(0, -1, 0);           // + = counter-clockwise in side view (up)
@@ -314,8 +310,6 @@ function applyPose() {
   if (spoolJoint) spoolJoint.outer.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (J.grip.cur - 135) * D2R);
 }
 
-// Finger pad position in the hand frame: x along the hand, r = distance from
-// the roll axis. All three fingers are symmetric, so finger 3 stands for all.
 function padLocal() {
   const f = fingerRig['3'];
   if (!f) return { x: 425, r: 42 };
@@ -324,11 +318,10 @@ function padLocal() {
 }
 const gripOpening = () => 2 * padLocal().r;   // pad-to-pad diameter
 
-// ---------------------------------------------------------------- warnings --
+//warnings 
 const warnEl = document.getElementById('warn');
 const tmpBox = new THREE.Box3();
-// Lowest point of the moving arm vs the bench. Fast boxes first, exact
-// vertices only for the parts whose box reaches the bench.
+
 const _pb = new THREE.Box3();
 function belowBench() {
   let hit = false;
@@ -347,7 +340,7 @@ function checkClearance() {
   return msgs.length ? ['bad', msgs.join(' · ')] : null;
 }
 
-// ---------------------------------------------------------------------- UI --
+// ui 
 const jointsEl = document.getElementById('joints');
 let selected = 'base';
 for (const j of JOINTS) {
@@ -380,7 +373,7 @@ for (const j of JOINTS) {
   renderLimits(j);
 }
 
-// ------------------------------------------------------------------ limits --
+// limits
 const clampLim = (j, v) => Math.min(j.hi, Math.max(j.lo, v));
 function saveLimits() {
   localStorage.setItem(LIMITS_KEY, JSON.stringify(Object.fromEntries(JOINTS.map(j => [j.id, [j.lo, j.hi]]))));
@@ -407,9 +400,6 @@ function jointMsg(j, text) {
 }
 const fmtJ = (j, v) => (j.grip ? `${v.toFixed(0)}°` : `${v >= 0 ? '+' : ''}${v.toFixed(0)}°`);
 
-// Part-on-part collision at a pose, without moving the displayed arm. The
-// bench is left out on purpose: reaching down to the table is a pose
-// question, not a joint limit (it stays a live warning instead).
 function collidesAt(pose) {
   const saved = JOINTS.map(j => j.cur);
   for (const j of JOINTS) j.cur = pose[j.id];
@@ -421,8 +411,6 @@ function collidesAt(pose) {
 }
 const describeHit = h => `${pretty(h[0].a.userData.name)} hits ${pretty(h[0].b.userData.name)}`;
 
-// Sweep one joint in 1° steps both ways from `pose` until something collides,
-// then set its limits LIMIT_MARGIN inside the clear range.
 async function measureJoint(j, pose) {
   if (!collider) return;
   if (explodeK > 0) { jointMsg(j, 'Close the exploded view first.'); return; }
@@ -496,7 +484,6 @@ function renderJointRows() {
   }
 }
 
-// Short message at the bottom of the 3D view (drop results, errors).
 const toastEl = document.getElementById('toast');
 let toastTimer = 0;
 function notify(text) {
@@ -590,7 +577,7 @@ function step(dt) {
   }
 }
 
-// ------------------------------------------------------------- readout ----
+
 const readout = document.getElementById('readout');
 const tipW = new THREE.Vector3();
 function renderReadout() {
@@ -604,11 +591,7 @@ Reach ${Math.hypot(p.x, p.y).toFixed(0)} mm · ${(p.z - BENCH_Z).toFixed(0)} mm 
   if (w) warnEl.textContent = `${w[1]} · see list →`;
 }
 
-// ------------------------------------------------- show / hide + explode --
-// Parts can be hidden by section or one by one (Alt-click in 3D too). The
-// exploded view spreads the *visible* parts away from their common centre, so
-// hiding everything else and exploding shows how one area goes together.
-// Hidden parts still count for collisions: hiding is only a view setting.
+
 const PANEL_SECTIONS = [
   ['fixed', 'Base stand'], ['base', 'Turret'], ['shoulder', 'Upper arm'], ['elbow', 'Forearm'],
   ['wrist', 'Wrist'], ['roll', 'Hand'], ['fingers', 'Fingers'],
@@ -838,11 +821,6 @@ function updateTip() {
     `${u.modified ? `modified: ${u.modified}` : (u.file || 'bought part')} · moves with: ${SECTION_OF(u.name)}`;
 }
 
-// ------------------------------------------------- modified STL drop-in ----
-// A teammate drops an STL exported from CAD; it replaces every copy of that
-// part (e.g. all three fingers), keeping the original's placement, so it has to
-// be exported in the same position/orientation as the original file.
-const PETG_G_PER_CM3 = 1.27, PRINT_FILL = 0.5;   // rough: walls + ~20-40% infill
 const modsEl = document.getElementById('mods');
 const pickEl = document.getElementById('pick');
 const dropEl = document.getElementById('drop');
@@ -922,7 +900,7 @@ function revertModified(base) {
   renderMods();
 }
 
-// Move the new geometry so its bounding-box centre matches the original's.
+
 function centreOnOriginal(base) {
   const info = stlParts[base];
   const { geo, shift } = info.mod;
@@ -979,8 +957,6 @@ if (PAGE === 'test') {
   addEventListener('drop', e => { e.preventDefault(); notify('To try a modified STL, open the "Test a part" page.'); });
 }
 
-// Test page: sweep every joint from home with the modified parts in place and
-// compare each joint's range with the original CAD's.
 const rangeBtn = document.getElementById('rangeCheck');
 const rangeOut = document.getElementById('rangeOut');
 rangeBtn?.addEventListener('click', async () => {
@@ -1012,7 +988,7 @@ rangeBtn?.addEventListener('click', async () => {
   rangeBtn.disabled = false;
 });
 
-// ---------------------------------------------------------------- loop ----
+
 const vp = document.getElementById('viewport');
 let last = performance.now();
 function frame(now) {
@@ -1042,7 +1018,7 @@ load().then(highlight).catch(err => {
 // expose for debugging in the console
 window.hud = { JOINTS, meshes, G, fingerRig, padLocal, camera, raycaster, get hits() { return hits; },
   get homeOverlaps() { return homeOverlaps; }, get collMs() { return collMs; },
-  // Collisions for an arbitrary pose, without moving the displayed arm.
+
   checkPose(pose) {
     const saved = JOINTS.map(j => j.cur);
     for (const j of JOINTS) j.cur = pose[j.id] ?? 0;

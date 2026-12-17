@@ -1,4 +1,5 @@
-"""Run from the project root:  python3 -m unittest discover -s arm/tests -t ."""
+"""Tests for the IK: angles land the hand on the point, no collisions."""
+
 import itertools
 import unittest
 
@@ -45,7 +46,7 @@ class IK(unittest.TestCase):
         self.assertFalse(ik.hits_something({}))
 
     def test_folding_back_hits_camera_pillar(self):
-        self.assertTrue(ik.hits_pillar({"shoulder": 73, "elbow": 60}))     # seen in the HUD
+        self.assertTrue(ik.hits_pillar({"shoulder": 73, "elbow": 60}))
         self.assertFalse(ik.hits_pillar({"shoulder": 73, "elbow": -30}))
 
     def test_floor_is_riser_near_base(self):

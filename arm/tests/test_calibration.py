@@ -1,4 +1,5 @@
-"""Run from the project root:  python3 -m unittest discover -s arm/tests -t ."""
+"""Tests for calibration: angle to pulse and back, limits, saving."""
+
 import io
 import json
 import re
@@ -20,8 +21,6 @@ ROOT = Path(__file__).resolve().parents[2]
 @unittest.skipUnless((ROOT / "hud" / "arm-data.js").exists(),
                      "hud/ not here (normal on the Pi)")
 class MatchesHud(unittest.TestCase):
-    """arm/config.py must agree with hud/arm-data.js."""
-
     def test_joints_and_limits(self):
         js = (ROOT / "hud" / "arm-data.js").read_text()
         for j in config.JOINTS:
@@ -40,7 +39,7 @@ class ServoMath(unittest.TestCase):
         self.assertAlmostEqual(s.us_per_deg, 950 / 90)
         self.assertAlmostEqual(s.pulse_for(0), 1530)
         self.assertAlmostEqual(s.pulse_for(45), 2005)
-        self.assertAlmostEqual(s.pulse_for(-30), 1530 - 30 * 950 / 90)   # extrapolated
+        self.assertAlmostEqual(s.pulse_for(-30), 1530 - 30 * 950 / 90)
 
     def test_mirrored_servo(self):
         s = ServoCal(2, [(0, 1480), (90, 530)])
@@ -54,7 +53,7 @@ class ServoMath(unittest.TestCase):
                 self.assertAlmostEqual(s.angle_for(s.pulse_for(deg)), deg)
 
     def test_multi_point_is_piecewise(self):
-        s = ServoCal(1, [(-45, 1000), (0, 1500), (45, 2100)])   # steeper above home
+        s = ServoCal(1, [(-45, 1000), (0, 1500), (45, 2100)])
         self.assertAlmostEqual(s.pulse_for(-22.5), 1250)
         self.assertAlmostEqual(s.pulse_for(22.5), 1800)
 
@@ -76,7 +75,7 @@ class JointLimits(unittest.TestCase):
     def test_pulses_for_pair(self):
         (c1, u1), (c2, u2) = self.j.pulses_for(10)
         self.assertEqual((c1, c2), (1, 2))
-        self.assertAlmostEqual(u1 - 1530, -(u2 - 1480), places=6)   # equal and opposite
+        self.assertAlmostEqual(u1 - 1530, -(u2 - 1480), places=6)
 
     def test_soft_limit(self):
         with self.assertRaises(LimitError):
@@ -85,7 +84,7 @@ class JointLimits(unittest.TestCase):
 
     def test_pulse_limit(self):
         with self.assertRaises(LimitError):
-            self.j.pulses_for(120, check_limits=False)    # follower would need < 500 us
+            self.j.pulses_for(120, check_limits=False)
 
 
 class Files(unittest.TestCase):
@@ -126,7 +125,7 @@ class Motion(unittest.TestCase):
         arm.move("shoulder", 0)
         drv.log.clear()
         arm.move("shoulder", 20)
-        self.assertEqual(len(drv.log), 40)                       # 20 steps x 2 servos
+        self.assertEqual(len(drv.log), 40)
         self.assertEqual([c for c, _ in drv.log[:4]], [0, 12, 0, 12])
         for (c1, u1), (c2, u2) in zip(drv.log[::2], drv.log[1::2]):
             self.assertAlmostEqual(u1 - 1500, 1500 - u2, places=6)
@@ -140,8 +139,6 @@ class Motion(unittest.TestCase):
 
 
 class CalibratorRun(unittest.TestCase):
-    """Whole calibrations, driven by scripted key presses."""
-
     def run_tool(self, keys, cal=None, power=None, drv=None):
         import calibrate
         calibrate.Arm = lambda drv, cal: Arm(drv, cal, sleep=lambda s: None)
@@ -154,27 +151,26 @@ class CalibratorRun(unittest.TestCase):
             saved = Calibration.load(p)
         return saved, drv, out.getvalue()
 
-    # Professor's method for a pair: horns at 1500 us, each servo alone, quiet check.
-    SHOULDER = ("2\n"            # menu: shoulder
-                "\n"             # fit horns first: yes
-                "\n"             # horns off
-                "\n"             # both at 1500: horns fitted
-                "\n"             # plug in ch0 only
-                "ddd\n"          # ch0 home: 1500 -> 1530
-                "45\n"           # second angle
-                "aa\n"           # ch0 at 45: 2000 -> 1980
-                "n\n"            # no more angles
-                "\n"             # plug in ch12 only
-                "aa\n"           # ch12 home: 1500 -> 1480
-                "\n"             # ch12 at 45: guess 1000 is right
-                "\n")            # plug both in
+    SHOULDER = ("2\n"
+                "\n"
+                "\n"
+                "\n"
+                "\n"
+                "ddd\n"
+                "45\n"
+                "aa\n"
+                "n\n"
+                "\n"
+                "aa\n"
+                "\n"
+                "\n")
 
     def test_shoulder_professor_method(self):
         keys = (self.SHOULDER
-                + "\n"                      # quiet: yes
-                + "n\n"                     # measure limits
-                + "A" * 8 + "\n"            # down to -40
-                + "D" * 24 + "\n"           # up to 80
+                + "\n"
+                + "n\n"
+                + "A" * 8 + "\n"
+                + "D" * 24 + "\n"
                 + "q\n" "\n")
         cal, drv, out = self.run_tool(keys)
         sh = cal["shoulder"]
@@ -183,16 +179,16 @@ class CalibratorRun(unittest.TestCase):
         self.assertEqual(sh.servos[1].points, [(0, 1480), (45, 1000)])
         self.assertEqual((sh.servos[0].direction, sh.servos[1].direction), (1, -1))
         self.assertEqual(sh.limits, (-37, 77))
-        self.assertIn((0, 1500), drv.log)            # horn-fitting step sent 1500 us
+        self.assertIn((0, 1500), drv.log)
         self.assertIn((12, 1500), drv.log)
-        self.assertAlmostEqual(drv.pulses[0], 1530)  # back home and holding
+        self.assertAlmostEqual(drv.pulses[0], 1530)
         self.assertAlmostEqual(drv.pulses[12], 1480)
 
     def test_buzzing_pair_gets_trimmed(self):
         keys = (self.SHOULDER
-                + "n\n"                     # not quiet
-                + "cc\n"                    # ch12 +10 us
-                + "\n"                      # keep HUD limits
+                + "n\n"
+                + "cc\n"
+                + "\n"
                 + "q\n" "\n")
         cal, _, out = self.run_tool(keys)
         f = cal["shoulder"].servos[1]
@@ -200,15 +196,15 @@ class CalibratorRun(unittest.TestCase):
         self.assertAlmostEqual(f.pulse_for(0), 1490)
 
     def test_out_of_limits_second_angle_refused(self):
-        keys = ("2\n" "n\n" "\n"             # shoulder, skip horns, plug ch0
-                "\n" "90\n" "45\n" "\n" "n\n"  # home, 90 refused (limit 73), 45
+        keys = ("2\n" "n\n" "\n"
+                "\n" "90\n" "45\n" "\n" "n\n"
                 "\n" "\n" "\n" "\n" "\n" "\n" "q\n" "\n")
         cal, _, out = self.run_tool(keys)
         self.assertIn("outside this joint's limits", out)
         self.assertEqual([d for d, _ in cal["shoulder"].servos[0].points], [0, 45])
 
     def test_keeps_hud_limits_by_default(self):
-        keys = "1\n" "\n" "45\n" "\n" "n\n" "\n" "q\n" "\n"   # base: home, 45, keep
+        keys = "1\n" "\n" "45\n" "\n" "n\n" "\n" "q\n" "\n"
         cal, _, out = self.run_tool(keys)
         self.assertTrue(cal["base"].calibrated, out)
         self.assertEqual(cal["base"].limits, (-135, 111))
@@ -217,23 +213,23 @@ class CalibratorRun(unittest.TestCase):
         cal = default_calibration()
         cal.mark_calibrated("shoulder")
         power = FakePower()
-        keys = ("3\n"            # elbow
-                "\n"             # hold shoulder: yes
-                "n\n"            # skip horn fitting
-                "\n" "\n"        # plug ch1 (power off), hold shoulder again
-                "\n" "45\n" "\n" "n\n"
-                "\n" "\n"        # plug ch2, hold shoulder
+        keys = ("3\n"
+                "\n"
+                "n\n"
                 "\n" "\n"
-                "\n" "\n"        # plug both, hold shoulder
-                "\n"             # quiet
-                "\n"             # keep limits
+                "\n" "45\n" "\n" "n\n"
+                "\n" "\n"
+                "\n" "\n"
+                "\n" "\n"
+                "\n"
+                "\n"
                 "q\n" "\n")
         saved, drv, out = self.run_tool(keys, cal=cal, power=power)
         self.assertTrue(saved["elbow"].calibrated, out)
-        self.assertEqual(power.log.count(False), 3)      # off for each plug change
+        self.assertEqual(power.log.count(False), 3)
         self.assertTrue(power.is_on)
-        self.assertAlmostEqual(drv.pulses[0], 1500)      # shoulder holding again at the end
-        self.assertAlmostEqual(drv.pulses[1], 1500)      # elbow home
+        self.assertAlmostEqual(drv.pulses[0], 1500)
+        self.assertAlmostEqual(drv.pulses[1], 1500)
 
 
 if __name__ == "__main__":

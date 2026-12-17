@@ -1,3 +1,5 @@
+"""Tests for grasp planning and safe joint order."""
+
 import unittest
 
 from arm import ik, pick
@@ -13,7 +15,7 @@ class Pick(unittest.TestCase):
         self.assertEqual(sorted(pick.safe_order(home, pick.LOOK_POSE)), ["elbow", "shoulder", "wrist"])
 
     def test_approach_ends_on_the_fruit_along_the_hand(self):
-        target = (300.0, 60.0, -59.0)                 # orange on a 50 mm stand
+        target = (300.0, 60.0, -59.0)
         plan = pick.plan_grasp(*target)
         at = ik.forward(plan["approach"][plan["i_target"]])
         for a, b in zip(at, target):
@@ -23,7 +25,7 @@ class Pick(unittest.TestCase):
         back = [t - f for t, f in zip(target, first)]
         dist = sum(v * v for v in back) ** 0.5
         self.assertGreaterEqual(dist, pick.MIN_APPROACH_MM - 1e-6)
-        for bv, dv in zip(back, d):                   # run-in is along the hand
+        for bv, dv in zip(back, d):
             self.assertAlmostEqual(bv / dist, dv, places=6)
         self.assertAlmostEqual(ik.forward(plan["lift"])[2], target[2] + pick.LIFT_MM, places=6)
 
@@ -33,7 +35,7 @@ class Pick(unittest.TestCase):
             self.assertFalse(ik.hits_something(pose))
 
     def test_fruit_flat_on_bench_is_refused(self):
-        with self.assertRaises(ik.Unreachable):       # bottom finger would hit the bench
+        with self.assertRaises(ik.Unreachable):
             pick.plan_grasp(300.0, 0.0, -144.0 + 35.0)
 
 

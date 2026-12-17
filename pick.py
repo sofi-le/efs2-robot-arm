@@ -5,9 +5,6 @@
     python3 pick.py --realsense --oranges                     # D455 with depth
     python3 pick.py --image photo.png --base 0 --plan-only    # test on a saved photo
     add --fake to run without hardware, --plan-only to detect and plan without moving
-
-Without depth, the fruit is assumed to sit at --stand mm above the bench, its
-centre --fruit/2 above that. Use a narrow stand so the fingers fit around it.
 """
 import argparse
 import sys

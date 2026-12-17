@@ -1,8 +1,4 @@
-"""Inverse kinematics: a point for the grab point -> joint angles.
-
-Angles are degrees from the CAD home pose, + = up (same as the HUD).
-Positions are mm in the arm frame: x forward at home, z up, origin at the base.
-"""
+"""Inverse kinematics: a point for the grab point -> joint angles."""
 from __future__ import annotations
 
 import math

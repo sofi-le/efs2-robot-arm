@@ -1,4 +1,5 @@
-"""YOLO wrapper, tested with a stand-in model (no ultralytics needed)."""
+"""Tests for the YOLO wrapper, with a stand-in model."""
+
 import unittest
 from types import SimpleNamespace
 
@@ -16,8 +17,6 @@ class Boxes:
 
 
 class FakeModel:
-    """Mimics ultralytics YOLO.predict()[0]."""
-
     def __init__(self, xyxy, conf, cls, masks=None, names=None):
         self.res = SimpleNamespace(boxes=Boxes(xyxy, conf, cls),
                                    names=names or {0: "pepper", 1: "leaf"},
@@ -37,7 +36,7 @@ class Yolo(unittest.TestCase):
         m = FakeModel([[100, 100, 200, 220], [300, 50, 360, 120]], [0.6, 0.9], [0, 0])
         dets = YoloDetector(m, conf=0.3).detect(IMG)
         self.assertEqual(m.calls, [0.3])
-        self.assertEqual([d.score for d in dets], [0.9, 0.6])          # best first
+        self.assertEqual([d.score for d in dets], [0.9, 0.6])
         self.assertEqual(dets[1].center_px, (150, 160))
         self.assertEqual(dets[1].bbox, (100, 100, 100, 120))
         self.assertEqual(dets[0].color, "pepper")
@@ -48,9 +47,9 @@ class Yolo(unittest.TestCase):
                          ["pepper"])
 
     def test_depth_from_middle_of_box(self):
-        depth = np.full(IMG.shape[:2], 1.2, np.float32)   # background
-        depth[100:220, 100:200] = 0.9                       # box area, corners included
-        depth[140:180, 125:175] = 0.6                       # the pepper itself
+        depth = np.full(IMG.shape[:2], 1.2, np.float32)
+        depth[100:220, 100:200] = 0.9
+        depth[140:180, 125:175] = 0.6
         (d,) = YoloDetector(FakeModel([[100, 100, 200, 220]], [0.8], [0])).detect(IMG, depth)
         self.assertAlmostEqual(d.depth_m, 0.6, places=3)
 
@@ -65,7 +64,7 @@ class Yolo(unittest.TestCase):
         m.names = {0: "pepper", 1: "leaf"}
         with self.assertRaises(ValueError):
             YoloDetector(m, classes=["orang"])
-        YoloDetector(m, classes=["leaf"])                    # known: fine
+        YoloDetector(m, classes=["leaf"])
 
     def test_no_detections(self):
         self.assertEqual(YoloDetector(FakeModel(np.zeros((0, 4)), [], [])).detect(IMG), [])

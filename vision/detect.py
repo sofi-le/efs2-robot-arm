@@ -1,14 +1,5 @@
 """Find peppers by colour, then measure how far away each one is.
 
-Two detectors with the same output: colour thresholds (below, no training,
-red/orange/yellow only) and a trained YOLO model (vision/yolo.py, any colour
-including green). Colour version: thresholds in HSV. Red, orange and yellow peppers stand
-out well from leaves and a plain background. Green peppers look like leaves to
-a colour threshold; they're off by default and need a trained model (YOLO or
-similar) to be reliable. detect() returns the same Detection objects either
-way, so a model can replace the colour step later without changing the rest.
-
-Tune the thresholds on photos from the real setup (lighting changes them most):
     python3 detect_peppers.py --image photo.png --show-mask
 """
 from __future__ import annotations

@@ -1,8 +1,4 @@
-"""Calibration: joint angle <-> servo pulse for each servo.
-
-Each servo stores measured (angle, pulse) points; pulses in between are
-interpolated. Angles are degrees from the CAD home pose (grip: 0 = open).
-"""
+"""Calibration: joint angle <-> servo pulse for each servo."""
 from __future__ import annotations
 
 import json

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Find peppers and print where they are in the arm's coordinates.
 
-Usage:
     python3 detect_peppers.py --image photo.png                  # colour only: pixels
     python3 detect_peppers.py --image c.png --depth d.npy        # + distance and 3D position
     python3 detect_peppers.py --image photo.png --show-mask      # see what each colour catches
@@ -15,19 +14,6 @@ Usage:
     python3 detect_peppers.py --image photo.png --yolo peppers.pt   # trained YOLO model
     python3 detect_peppers.py --realsense --oranges              # stock YOLO, oranges + apples
     python3 detect_peppers.py --image p.jpg --yolo yolo11n.pt --classes orange,banana
-
-Without --yolo it finds peppers by colour (red/orange/yellow, no training).
-With --yolo it uses a trained model (see vision/YOLO.md); green works too.
---oranges uses the standard yolo11n model, which already knows oranges and
-apples (downloaded automatically the first time), to test the whole pipeline
-before a pepper model is trained.
-
-The D455 rides on the turret, so arm positions depend on the base angle:
-pass it with --base (default 0 = home). Each detection also prints aim_deg,
-how far left/right and up/down it is from the picture's centre; with the
-wrist camera (no depth) that is what the arm steers by.
-
-Writes an annotated copy of the image (default: detections.png).
 """
 import argparse
 import json

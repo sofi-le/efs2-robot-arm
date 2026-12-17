@@ -3,8 +3,6 @@
 
     python3 jog.py           # starts at home
     python3 jog.py --fake    # no hardware
-
-Each key press moves a joint one step. Hold a key to keep moving.
 """
 import argparse
 import os

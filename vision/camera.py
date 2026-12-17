@@ -1,8 +1,4 @@
-"""Frames from the D455, the wrist Pi camera, a USB/laptop webcam, or image files.
-
-Only the D455 gives depth. The wrist camera and webcams give colour only, so
-detections from them have a pixel position and a direction, but no distance.
-"""
+"""Frames from the D455, the wrist Pi camera, a USB/laptop webcam, or image files."""
 from __future__ import annotations
 
 import json
