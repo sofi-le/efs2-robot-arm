@@ -18,7 +18,7 @@
     1.905,
     51.493
    ],
-   "stl": "../../cad/arm/riser_x1.stl",
+   "stl": "../../cad/arm/riser_x1_wide_base_handles.stl",
    "matrix": [
     1.0,
     0.0,
@@ -36,8 +36,7 @@
     0.0,
     0.0,
     1.0
-   ],
-   "rms_mm": 1.448
+   ]
   },
   {
    "name": "camera_post_lower",
@@ -1503,43 +1502,6 @@
     1.0
    ],
    "rms_mm": 0.293
-  },
-  {
-   "name": "bearing_retainer",
-   "color": "#00ae42",
-   "metal": false,
-   "explode": [
-    130,
-    0,
-    0
-   ],
-   "step": 14,
-   "volume_cm3": 4.02,
-   "com_local": [
-    -0.0,
-    0.0,
-    1.518
-   ],
-   "stl": "../../cad/arm/bearing_retainer_x1.stl",
-   "matrix": [
-    -0.000174,
-    -0.000335,
-    1.0,
-    298.980205,
-    0.898368,
-    0.439244,
-    0.000303,
-    0.06816,
-    -0.439244,
-    0.898368,
-    0.000224,
-    105.881155,
-    0.0,
-    0.0,
-    0.0,
-    1.0
-   ],
-   "rms_mm": 0.323
   },
   {
    "name": "bearing_hand",
