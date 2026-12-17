@@ -75,7 +75,7 @@ class FileCamera:
 class RealSenseCamera:
     """Live D455: colour and depth, with depth aligned to the colour image."""
 
-    def __init__(self, width=1280, height=720, fps=30):
+    def __init__(self, width=848, height=480, fps=15):
         import pyrealsense2 as rs   # only needed on the machine with the camera
         self.rs = rs
         self.pipe = rs.pipeline()
