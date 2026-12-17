@@ -142,17 +142,28 @@ class PiCamera:
 class WebCamera:
     """Any camera OpenCV can open (USB webcam, laptop camera). Colour only."""
 
-    def __init__(self, index=0, width=1280, height=720, hfov_deg=70.0):
+    def __init__(self, index=0, width=640, height=480, hfov_deg=70.0):
+        import sys
         import cv2
-        self.cap = cv2.VideoCapture(index)
+        backend = cv2.CAP_V4L2 if sys.platform.startswith("linux") else cv2.CAP_ANY
+        self.cap = cv2.VideoCapture(index, backend)
         if not self.cap.isOpened():
             raise RuntimeError(f"could not open camera {index}")
+        self.cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
         self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
         self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
-        for _ in range(30):          # first frames are dark until auto-exposure settles
+        if not self.cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, 3):     # V4L2: 3 = auto
+            self.cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.75)      # other backends
+        img = None
+        for _ in range(90):          # up to ~3 s for auto-exposure to settle
             ok, img = self.cap.read()
             if not ok:
                 raise RuntimeError(f"camera {index} gave no picture")
+            if img.mean() > 15:
+                break
+        else:
+            print(f"warning: camera {index} is still dark (mean {img.mean():.0f}/255). "
+                  "Unplug and replug it, or try another --webcam number.")
         h, w = img.shape[:2]
         self.intr = Intrinsics.from_hfov(w, h, hfov_deg)
 
