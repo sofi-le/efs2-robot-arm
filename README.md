@@ -1,1 +1,13 @@
 # efs2-robot-arm
+
+The goal of this robot was to make an arm that could pick up fruits or vegetables, specifically an apple or a pepper. The smart arm can find and identify the produce it is picking, with it being able to reach for it, grip it, and place it in a bin. After assembly, the arm should look like this:
+[insert picture]
+
+For the project, we split into three teams: CAD, hardware, and software, however due to the nature of this project, many group members assisted in responsibilities from other teams.  The team members on each division are as follows:
+CAD: Sarah Hobbie, Ava Spinetti, Kyle Uysal
+Hardware: Ainsley Bridge, Sofia DiMascio, Alexander Fagan, Stephanie Reed, Caleigh Weig
+Software: Sofi Le
+
+CAD Deliverable Link:
+Hardware Deliverable Link:
+Software Deliverable Link:
