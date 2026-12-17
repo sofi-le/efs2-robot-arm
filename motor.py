@@ -3,6 +3,7 @@
 
     python3 motor.py shoulder 30      # degrees from home
     python3 motor.py home | grab
+    python3 motor.py --reach 300 0 50 # move the hand to a point (mm) with IK
     python3 motor.py --raw 14 1500    # one channel, uncalibrated (16+ = board B)
     python3 motor.py --switch         # watch the palm switch
     add --fake to run without hardware
@@ -11,7 +12,7 @@ import argparse
 import sys
 import time
 
-from arm import config
+from arm import config, ik, pick
 from arm.calibration import DEFAULT_PATH, Calibration, LimitError
 from arm.motion import Arm
 from arm.power import make_power, make_switch, power_up, shutdown, sigterm_as_interrupt
@@ -32,6 +33,9 @@ def main():
     parser.add_argument("angle", nargs="?", type=float, help="target angle in degrees")
     parser.add_argument("--raw", nargs=2, type=float, metavar=("CHANNEL", "US"),
                         help="send one pulse to one channel, bypassing calibration")
+    parser.add_argument("--reach", nargs=3, type=float, metavar=("X", "Y", "Z"),
+                        help="move the grab point to (x, y, z) mm from the base, via IK")
+    parser.add_argument("--pitch", type=float, help="with --reach: hand angle, - = down")
     parser.add_argument("--relay", choices=["on"], help="power on with no pulses, until Ctrl-C")
     parser.add_argument("--switch", action="store_true", help="watch the palm switch")
     parser.add_argument("--hold", action="store_true", help="hold until Ctrl-C")
@@ -39,7 +43,7 @@ def main():
     parser.add_argument("--file", default=DEFAULT_PATH, help="calibration file")
     args = parser.parse_args()
 
-    special = args.raw or args.relay or args.switch
+    special = args.raw or args.relay or args.switch or args.reach
     if not special and (args.joint is None or
                         (args.joint not in ("home", "grab") and args.angle is None)):
         parser.error("give a joint and an angle, 'home', 'grab', --raw, --relay or --switch")
@@ -79,6 +83,14 @@ def main():
                          f"{config.SERVO_MIN_US}-{config.SERVO_MAX_US} us")
             print(f"ch{ch} -> {us:.0f} us (uncalibrated)")
             driver.set_us(ch, us)
+        elif args.reach:
+            angles, pitch = ik.solve(*args.reach, pitch=args.pitch)   # check before moving
+            print(f"hand {pitch:g} deg: " + ", ".join(f"{j} {a:.1f}" for j, a in angles.items()))
+            for jid in ("roll", "wrist", "elbow", "shoulder", "base"):
+                arm.home(jid)                      # start from a known pose
+            for jid in pick.safe_order({j: 0.0 for j in pick.ARM_JOINTS}, angles):
+                print(f"{jid} -> {angles[jid]:.1f}")
+                arm.move(jid, angles[jid])
         elif args.joint == "home":
             for jid in config.JOINT_IDS:
                 print(f"{jid} -> home")
@@ -99,7 +111,7 @@ def main():
         if args.hold:
             hold_forever()
         time.sleep(1)
-    except (LimitError, KeyError) as e:
+    except (LimitError, KeyError, ik.Unreachable) as e:
         print(f"error: {e.args[0]}", file=sys.stderr)
         failed = True
     except KeyboardInterrupt:

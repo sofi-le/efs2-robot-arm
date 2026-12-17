@@ -16,7 +16,8 @@ export const GRIP_CLOSED_DEG = 22;
 export const MEMBERS = {
   base: ['turret_flange', 'turret_deck', 'electronics_mast', 'pi5_board', 'pca9685_board',
     'shoulder_cheek_R', 'shoulder_cheek_L', 'servo_bridge_J2R', 'servo_bridge_J2L',
-    'servo_J2R', 'servo_J2L', 'bearing_shoulder_R', 'bearing_shoulder_L'],
+    'servo_J2R', 'servo_J2L', 'bearing_shoulder_R', 'bearing_shoulder_L',
+    'camera_post_lower', 'camera_post_upper', 'camera_head', 'd455_camera'],
   shoulder: ['upper_arm_plate_R', 'upper_arm_plate_L', 'standoff_upper_1', 'standoff_upper_2',
     'standoff_upper_3', 'standoff_upper_4'],
   elbow: ['forearm_plate_R', 'forearm_plate_L', 'standoff_forearm_1', 'standoff_forearm_2',

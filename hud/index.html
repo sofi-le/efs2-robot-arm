@@ -66,6 +66,17 @@
 
   <!-- right: joints and checks -->
   <aside class="panel side">
+    <header class="panel-head"><h2>Reach a point</h2></header>
+    <form id="ik" class="ik">
+      <label>x <input type="number" id="ikX" value="300" step="10"></label>
+      <label>y <input type="number" id="ikY" value="0" step="10"></label>
+      <label>z <input type="number" id="ikZ" value="50" step="10"></label>
+      <label title="Hand angle from horizontal, - = tilted down. Blank tries level first, then down.">hand
+        <input type="number" id="ikP" placeholder="auto" step="5"></label>
+      <button type="submit">Go</button>
+    </form>
+    <p id="ikMsg" class="ikmsg dim">mm from the base: x forward, y left, z up. Shift-click the bench to pick x, y.</p>
+
     <header class="panel-head"><h2>Joints</h2></header>
     <div id="joints"></div>
     <div class="limtools">

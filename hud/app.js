@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { acceleratedRaycast } from 'three-mesh-bvh';
 import { Collider, volumeCm3 } from './collision.js';
+import { solve as ikSolve } from './ik.js';
 import { PIV, BENCH_Z, TIP_X, GRIP_OPEN_DEG, GRIP_CLOSED_DEG, MEMBERS, JOINTS, LIMIT_MARGIN, DEFAULT_LIMITS } from './arm-data.js';
 
 const PAGE = document.body.dataset.page || 'sim';   // 'sim' or 'test'
@@ -762,11 +763,63 @@ cv.addEventListener('pointerup', e => {
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4 || !collider) return;
   const r = cv.getBoundingClientRect();
   raycaster.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: -(e.clientY - r.top) / r.height * 2 + 1 }, camera);
+  if (e.shiftKey && ikForm) { pickOnBench(); return; }
   const hit = raycaster.intersectObjects(Object.values(meshes).filter(m => m.visible), false)[0];
   if (hit && e.altKey) { setVisible([hit.object.userData.name], false); tipEl.hidden = true; return; }
   const jid = hit && groupOf[hit.object.userData.name];
   if (jid) { select(jid); J[jid].el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 });
+// ------------------------------------------------------- reach a point ----
+const ikForm = document.getElementById('ik');
+const ikMsg = document.getElementById('ikMsg');
+const ikMarker = new THREE.Mesh(new THREE.SphereGeometry(7, 20, 14),
+  new THREE.MeshBasicMaterial({ color: 0xff5a36, depthTest: false, transparent: true, opacity: 0.9 }));
+ikMarker.renderOrder = 10;
+ikMarker.visible = false;
+root.add(ikMarker);
+const ikStem = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+  new THREE.LineBasicMaterial({ color: 0xff5a36 }));
+ikStem.visible = false;
+root.add(ikStem);              // line down to the bench, to show the height
+const ikVal = id => document.getElementById(id).value.trim();
+
+function ikGo() {
+  const [x, y, z] = ['ikX', 'ikY', 'ikZ'].map(id => +ikVal(id));
+  const pitch = ikVal('ikP') === '' ? null : +ikVal('ikP');
+  ikMarker.position.set(x, y, z);
+  ikMarker.visible = ikStem.visible = true;
+  ikStem.geometry.setFromPoints([new THREE.Vector3(x, y, z), new THREE.Vector3(x, y, BENCH_Z)]);
+  const limits = Object.fromEntries(JOINTS.map(j => [j.id, [j.lo, j.hi]]));
+  const res = ikSolve(x, y, z, limits, pitch);
+  ikMsg.classList.toggle('bad', !!res.error);
+  ikMsg.classList.remove('dim');
+  if (res.error) { ikMsg.textContent = `Can't reach (${x}, ${y}, ${z}): ${res.error}.`; return; }
+  for (const [id, a] of Object.entries(res.angles)) J[id].tgt = a;
+  const a = res.angles, f = v => v.toFixed(1);
+  ikMsg.textContent = `hand ${res.pitch}° · base ${f(a.base)} · shoulder ${f(a.shoulder)} · ` +
+    `elbow ${f(a.elbow)} · wrist ${f(a.wrist)}`;
+}
+
+function pickOnBench() {
+  const hit = raycaster.intersectObject(bench, false)[0];
+  if (!hit) return;
+  const p = root.worldToLocal(hit.point.clone());
+  document.getElementById('ikX').value = Math.round(p.x);
+  document.getElementById('ikY').value = Math.round(p.y);
+  ikGo();
+}
+
+ikForm?.addEventListener('submit', e => { e.preventDefault(); ikGo(); });
+// pick.py prints a link ending in #reach=x,y,z to show its target here
+function reachFromHash() {
+  const m = location.hash.match(/reach=(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)/);
+  if (!m || !ikForm) return;
+  ['ikX', 'ikY', 'ikZ'].forEach((id, i) => { document.getElementById(id).value = m[i + 1]; });
+  ikGo();
+}
+addEventListener('hashchange', reachFromHash);
+reachFromHash();
+
 warnEl.addEventListener('click', () => collEl.scrollIntoView({ block: 'center', behavior: 'smooth' }));
 function updateTip() {
   if (!hoverAt || !collider) return;

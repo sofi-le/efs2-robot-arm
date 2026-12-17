@@ -216,3 +216,10 @@ main.dims { grid-template-columns: 1fr 440px; }
   .preview { grid-row: 1; border-left: 0; border-bottom: 1px solid var(--line); }
   .pvview { min-height: 50vh; }
 }
+
+/* reach a point (inverse kinematics) */
+.ik { display: grid; grid-template-columns: repeat(4, 1fr) auto; gap: 6px; align-items: end; }
+.ik label { display: flex; flex-direction: column; font-size: 11px; color: var(--dim); gap: 2px; }
+.ik input { width: 100%; min-width: 0; }
+.ikmsg { font-size: 12px; margin: 6px 0 0; }
+.ikmsg.bad { color: var(--bad); }
