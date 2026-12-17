@@ -5,7 +5,7 @@ The goal of this robot was to make an arm that could pick up fruits or vegetable
 
 For the project, we split into three teams: CAD, hardware, and software, however due to the nature of this project, many group members assisted in responsibilities from other teams.  The team members on each division are as follows:
 CAD: Sarah Hobbie, Ava Spinetti, Kyle Uysal
-Hardware: Ainsley Bridge, Sofia DiMascio, Alexander Fagan, Stephanie Reed, Caleigh Weig
+Hardware: Stephanie Reed, Caleigh Weig, Sofia DiMascio, Ainsley Bridge, Alexander Fagan
 Software: Sofi Le
 
 CAD Deliverable Link:
