@@ -59,8 +59,16 @@ class PCA9685Driver:
 
         i2c = board.I2C()
         self._pcas = {}
-        for b in (boards_in_use() if boards is None else boards):
-            pca = PCA9685(i2c, address=config.BOARD_ADDRESSES[b])
+        use = boards_in_use() if boards is None else boards
+        for b in use:
+            try:
+                pca = PCA9685(i2c, address=config.BOARD_ADDRESSES[b])
+            except ValueError:
+                if use != [0]:
+                    raise
+                # one board in use: it may be a board with the 0x41 jumper soldered
+                pca = PCA9685(i2c, address=config.BOARD_ADDRESSES[1])
+                print(f"note: servo board found at 0x{config.BOARD_ADDRESSES[1]:02x}, using it")
             pca.frequency = pwm_hz
             self._pcas[b] = pca
         self._period_us = 1_000_000 / pwm_hz
