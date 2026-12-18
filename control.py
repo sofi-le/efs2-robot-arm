@@ -20,7 +20,7 @@ from arm.motion import Arm, Stopped
 from arm.power import make_power, make_switch, power_up, shutdown, sigterm_as_interrupt
 from arm.pwm import make_driver
 from pick import fruit_points, wrist_centre
-from vision import detect as det
+from vision import calib, detect as det
 from vision.camera import Frame, Intrinsics, PiCamera, RealSenseCamera, WebCamera
 from vision.geometry import BENCH_Z_MM, CameraToArm
 from vision.live import LiveView, annotate, depth_image
@@ -28,6 +28,7 @@ from vision.live import LiveView, annotate, depth_image
 KEYS = {"base": ("q", "a"), "shoulder": ("w", "s"), "elbow": ("e", "d"),
         "wrist": ("r", "f"), "roll": ("t", "g"), "grip": ("y", "h")}
 HOME_ORDER = ("grip", "roll", "wrist", "elbow", "shoulder", "base")
+PHOTOS = Path(__file__).resolve().parent / "photos"
 
 
 class CamLoop:
@@ -143,6 +144,10 @@ class Robot:
         self.motion = threading.RLock()
         self.jog_keys, self.jog_fine, self.jog_t = {}, False, 0.0
         self.turret = self.wrist = None
+        self.samples = []
+        self.photos = 0
+        self.calib_note = "not measured: using the guess in vision/geometry.py" if not self.cam2arm.measured \
+            else "loaded from camera_extrinsics.json"
         threading.Thread(target=self._jog_loop, daemon=True).start()
 
     def centre_z(self):
@@ -154,6 +159,7 @@ class Robot:
                 "target": [round(v) for v in self.target] if self.target else None,
                 "hand": self.plan["pitch"] if self.plan else None, "settings": self.settings,
                 "cams": {"turret": self.turret is not None, "wrist": self.wrist is not None},
+                "camera": self.cam_status(), "photos": self.photos,
                 "fake": self.fake}
 
     # ---- running actions -------------------------------------------------
@@ -342,6 +348,80 @@ class Robot:
         else:
             self.arm.move("grip", lo if how == "open" else hi)
 
+    def save_photo(self):
+        """Save the plain picture (no boxes) from every camera, for training the detector."""
+        stamp = time.strftime("%Y%m%d-%H%M%S-") + f"{int(time.time() * 1000) % 1000:03d}"
+        saved = []
+        for loop in (self.turret, self.wrist):
+            if loop and loop.latest:
+                d = PHOTOS / loop.name.split(" ")[0]
+                d.mkdir(parents=True, exist_ok=True)
+                cv2.imwrite(str(d / f"{stamp}.jpg"), loop.latest[0].color)
+                saved.append(loop.name)
+        if not saved:
+            return {"error": "no camera pictures yet"}
+        self.photos += 1
+        self.view.say(f"Photo {self.photos} saved ({', '.join(saved)}) in photos/")
+        return {"ok": True}
+
+    # ---- turret camera position -------------------------------------------
+    def cam_status(self):
+        p = calib.params_from(self.cam2arm)
+        px, mm = calib.errors(p, self.samples)
+        return {"params": calib.describe(p), "samples": len(self.samples), "note": self.calib_note,
+                "error": [round(px, 1), round(mm, 1)] if self.samples else None,
+                "list": [{"#": i + 1, "arm": [round(v) for v in s["arm"]], "base": round(s["base"], 1),
+                          "pixel": [round(v) for v in s["pixel"]]} for i, s in enumerate(self.samples)]}
+
+    def add_sample(self, where):
+        self.need("turret")
+        if where == "hand":
+            angles = {j: self.arm.angles[j] for j in pick.ARM_JOINTS}
+            if any(v is None for v in angles.values()):
+                raise RuntimeError("arm position unknown: power on first")
+            arm_pt = ik.forward(angles)
+        else:
+            arm_pt = tuple(float(v) for v in where)
+        frame, dets, _ = self.turret.fresh(after=time.time())
+        if not dets:
+            raise RuntimeError("the turret camera sees no fruit")
+        if len(dets) > 1:
+            raise RuntimeError(f"the turret camera sees {len(dets)} fruit: leave just one in view")
+        self.samples.append({"pixel": np.array(dets[0].center_px, float), "arm": arm_pt,
+                             "base": self.arm.angles["base"] or 0.0, "intr": frame.intrinsics})
+        px, mm = calib.errors(calib.params_from(self.cam2arm), self.samples[-1:])
+        self.view.say(f"Camera sample {len(self.samples)}: fruit at ({arm_pt[0]:.0f}, {arm_pt[1]:.0f}, "
+                      f"{arm_pt[2]:.0f}); the current camera position puts it {mm:.0f} mm off")
+        return {"ok": True}
+
+    def cam_post(self, path, data):
+        if path == "/api/cam/set":
+            p = [float(data[n]) for n in calib.NAMES]
+            self.cam2arm = calib.mount(p)
+            self.calib_note = "typed in (not saved yet)"
+        elif path == "/api/cam/sample":
+            return self.add_sample(data.get("where"))
+        elif path == "/api/cam/undo":
+            self.samples = self.samples[:-1]
+        elif path == "/api/cam/clear":
+            self.samples = []
+        elif path == "/api/cam/fit":
+            if not self.samples:
+                return {"error": "add at least one fruit first"}
+            before = calib.errors(calib.params_from(self.cam2arm), self.samples)
+            p, px, mm = calib.fit(self.samples, calib.params_from(self.cam2arm))
+            self.cam2arm = calib.mount(p)
+            self.calib_note = f"fitted to {len(self.samples)} fruit (not saved yet)"
+            self.view.say(f"Camera fit: {before[1]:.0f} mm off before, {mm:.0f} mm after. "
+                          + ", ".join(f"{k} {v}" for k, v in calib.describe(p).items()))
+        elif path == "/api/cam/save":
+            self.cam2arm.save()
+            self.calib_note = "saved to camera_extrinsics.json"
+            self.view.say("Camera position saved. pick.py and live.py use it too.")
+        else:
+            return {"error": "unknown"}
+        return {"ok": True}
+
     # ---- keyboard driving --------------------------------------------------
     def _jog_loop(self):
         dt = 0.04
@@ -384,6 +464,10 @@ class Robot:
                 if k in self.settings:
                     self.settings[k] = type(self.settings[k])(v) if not isinstance(v, list) else v
             return {"ok": True}
+        if path == "/api/photo":
+            return self.save_photo()
+        if path.startswith("/api/cam/"):
+            return self.cam_post(path, data)
         if path == "/api/clear":
             self.target = self.plan = None
             return {"ok": True}

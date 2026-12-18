@@ -99,6 +99,31 @@ input{font:inherit;color:inherit;background:#0f1215;border:1px solid #38414a;bor
   <div class="card"><h2>Joints <span>hold keys to drive</span></h2><div id="joints"></div>
     <p class="hint">Shift = slow · <kbd>Space</kbd> open/close hand · <kbd>0</kbd> home · <kbd>Esc</kbd> STOP</p></div>
 
+  <div class="card"><h2>Turret camera position <span id="c_note"></span></h2>
+    <div class="set" id="c_params"></div>
+    <div class="row" style="margin-top:8px"><button id="c_set">Use these numbers</button><button id="c_save">Save</button></div>
+    <p class="hint">Tape measure: behind = from the base axis back to the lens, height = above the turret top,
+      tilt = degrees down from level. Or let it work it out from fruit at known spots:</p>
+    <form class="reach" id="c_at">
+      <input id="cx" type="number" placeholder="x mm" aria-label="fruit x mm" required>
+      <input id="cy" type="number" placeholder="y mm" aria-label="fruit y mm" required>
+      <input id="cz" type="number" placeholder="z mm" aria-label="fruit centre z mm" required>
+      <button>Fruit is here</button>
+    </form>
+    <div class="row" style="margin-top:6px">
+      <button id="c_hand" title="Hold a fruit in the gripper; its spot comes from the joint angles">Fruit is in the hand</button>
+      <button id="c_fit" class="primary">Work it out</button><button id="c_undo">Undo</button><button id="c_clear">Clear</button>
+    </div>
+    <div id="c_samples"></div>
+    <p class="hint">One fruit in view at a time. z = height of the fruit's centre (bench is −144).
+      3 to 6 spots spread around, then Work it out, check the error, Save.</p>
+  </div>
+
+  <div class="card"><h2>Photos for training <span id="p_n"></span></h2>
+    <div class="row"><button id="photo">Save photo (P)</button></div>
+    <p class="hint">Saves the plain picture from each camera to photos/ on the Pi. Move the fruit, light and angle between shots.</p>
+  </div>
+
   <div class="card"><h2>Settings</h2>
     <div class="set">
       <label for="s_stand">Stand height (mm)</label><input id="s_stand" type="number" data-s="stand">
@@ -140,6 +165,19 @@ document.querySelectorAll('[data-s]').forEach(i=>{
   i.addEventListener('focus',()=>editing=i);i.addEventListener('blur',()=>editing=null);
   i.addEventListener('change',()=>post('api/settings',{[i.dataset.s]:i.type==='checkbox'?i.checked:+i.value}))});
 
+// camera position
+const CP=[['behind','mm'],['side','mm'],['height','mm'],['tilt','°'],['yaw','°'],['roll','°']];
+$('c_params').innerHTML=CP.map(([n,u])=>`<label for="cp_${n}">${n} (${u})</label><input id="cp_${n}" type="number" step="0.5">`).join('');
+CP.forEach(([n])=>{const i=$('cp_'+n);i.addEventListener('focus',()=>editing=i);i.addEventListener('blur',()=>editing=null)});
+$('c_set').onclick=()=>post('api/cam/set',Object.fromEntries(CP.map(([n])=>[n,+$('cp_'+n).value])));
+$('c_save').onclick=()=>post('api/cam/save');
+$('c_fit').onclick=()=>post('api/cam/fit');
+$('c_undo').onclick=()=>post('api/cam/undo');
+$('c_clear').onclick=()=>post('api/cam/clear');
+$('c_hand').onclick=()=>post('api/cam/sample',{where:'hand'});
+$('c_at').onsubmit=e=>{e.preventDefault();post('api/cam/sample',{where:[+$('cx').value,+$('cy').value,+$('cz').value]})};
+$('photo').onclick=()=>post('api/photo');
+
 // joints panel
 $('joints').innerHTML=Object.keys(KEYS).map(j=>`<div class="joint"><span>${j}</span>
   <span><kbd id="k_${KEYS[j][0]}">${KEYS[j][0].toUpperCase()}</kbd><kbd id="k_${KEYS[j][1]}">${KEYS[j][1].toUpperCase()}</kbd></span>
@@ -157,6 +195,7 @@ addEventListener('keydown',e=>{
   if(k==='escape'){post('api/stop');return}
   if(k===' '){e.preventDefault();const g=S.joints&&S.joints.grip;act('grip',[g!=null&&g>135?'open':'close']);return}
   if(k==='0'){act('home');return}
+  if(k==='p'){post('api/photo');return}
   if(keyJoint[k]&&!held.has(k)){held.add(k);$('k_'+k)?.classList.add('on');sendJog()}});
 addEventListener('keyup',e=>{shift=e.shiftKey;const k=e.key.toLowerCase();
   if(held.delete(k)){$('k_'+k)?.classList.remove('on');sendJog()}});
@@ -190,6 +229,10 @@ async function tick(){
     for(const[j,v]of Object.entries(st.joints||{})){const[a,b]=LIM[j];
       $('v_'+j).textContent=v==null?'off':v.toFixed(1)+'°';
       $('b_'+j).style.left=v==null?'-99px':`calc(${Math.max(0,Math.min(100,(v-a)/(b-a)*100))}% - 1px)`}
+    const c=st.camera;$('c_note').textContent=c.note;$('p_n').textContent=st.photos?st.photos+' saved':'';
+    CP.forEach(([n])=>{const i=$('cp_'+n);if(i!==editing)i.value=c.params[n]});
+    $('c_samples').innerHTML=c.samples?rows(c.list)+`<p class="hint">Off by ${c.error[0]} px, ${c.error[1]} mm on average with the numbers above.</p>`:'';
+    $('c_hand').disabled=!!st.busy||!st.powered;
     for(const i of document.querySelectorAll('[data-s]'))if(i!==editing){const v=st.settings[i.dataset.s];
       if(i.type==='checkbox')i.checked=!!v;else i.value=v}
     const log=$('log'),end=log.scrollTop+log.clientHeight>=log.scrollHeight-4;

@@ -5,8 +5,8 @@ SERVO_MIN_US = 500
 SERVO_MAX_US = 2500
 SERVO_MID_US = 1500
 
-# PCA9685 boards. Channels 0-15 are board A, 16-31 are board B (B's A0 jumper
-# soldered, so it answers at 0x41). Keep both servos of a pair on one board.
+# PCA9685 boards. All joints are on board A (0x40, channels 0-15). Board B
+# (0x41, channels 16-31) is only opened if a joint is put on it.
 BOARD_ADDRESSES = (0x40, 0x41)
 CHANNELS_PER_BOARD = 16
 
