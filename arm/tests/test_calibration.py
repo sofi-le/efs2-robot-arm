@@ -8,14 +8,27 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from arm import config
+from arm import config, ik
 from arm.calibration import (Calibration, CalibrationError, JointCal, LimitError, ServoCal,
-                             default_calibration)
+                             default_calibration, default_servo, from_servos_yaml)
 from arm.motion import Arm
 from arm.power import FakePower
 from arm.pwm import FakeDriver
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def zero_centred():
+    cal = default_calibration()
+    for j in config.JOINTS:
+        if j.get("grip"):
+            continue
+        jc = cal[j["id"]]
+        jc.servos = [default_servo(s.channel, j["range"], s.direction, False) for s in jc.servos]
+        half = j["range"] / 2
+        jc.limits = (max(jc.limits[0], -half), min(jc.limits[1], half))
+    cal.validate()
+    return cal
 
 
 @unittest.skipUnless((ROOT / "hud" / "arm-data.js").exists(),
@@ -92,20 +105,20 @@ class Files(unittest.TestCase):
         cal = default_calibration()
         for jid in ("base", "shoulder", "elbow", "wrist", "roll"):
             for s in cal[jid].servos:
-                self.assertAlmostEqual(s.pulse_for(0), 1500)
+                self.assertAlmostEqual(s.pulse_for(sum(cal[jid].limits) / 2), 1500)
         self.assertEqual(cal["shoulder"].servos[1].direction, -1)
         self.assertFalse(cal["shoulder"].calibrated)
 
     def test_round_trip(self):
         cal = default_calibration()
-        cal.joints["elbow"].servos[0] = ServoCal(1, [(0, 1520), (45, 2010), (90, 2470)], 4)
+        cal.joints["elbow"].servos[0] = ServoCal(1, [(-120, 800), (-60, 1450), (0, 2100)], 4)
         cal.mark_calibrated("elbow")
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "cal.json"
             cal.save(p)
             back = Calibration.load(p)
             self.assertEqual(json.loads(p.read_text()), back.to_json())
-        self.assertEqual(back["elbow"].servos[0].points, [(0, 1520), (45, 2010), (90, 2470)])
+        self.assertEqual(back["elbow"].servos[0].points, [(-120, 800), (-60, 1450), (0, 2100)])
         self.assertTrue(back["elbow"].calibrated)
 
     def test_missing_file_gives_defaults(self):
@@ -134,7 +147,7 @@ class Motion(unittest.TestCase):
         drv = FakeDriver()
         arm = Arm(drv, default_calibration(), sleep=lambda s: None)
         with self.assertRaises(LimitError):
-            arm.move("shoulder", 100)
+            arm.move("shoulder", 110)
         self.assertEqual(drv.log, [])
 
 
@@ -146,7 +159,7 @@ class CalibratorRun(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "cal.json"
             with redirect_stdout(io.StringIO()) as out:
-                calibrate.Calibrator(cal or default_calibration(), drv, iter(keys), path=p,
+                calibrate.Calibrator(cal or zero_centred(), drv, iter(keys), path=p,
                                      power=power).menu()
             saved = Calibration.load(p)
         return saved, drv, out.getvalue()
@@ -197,7 +210,7 @@ class CalibratorRun(unittest.TestCase):
 
     def test_out_of_limits_second_angle_refused(self):
         keys = ("2\n" "n\n" "\n"
-                "\n" "90\n" "45\n" "\n" "n\n"
+                "\n" "100\n" "45\n" "\n" "n\n"
                 "\n" "\n" "\n" "\n" "\n" "\n" "q\n" "\n")
         cal, _, out = self.run_tool(keys)
         self.assertIn("outside this joint's limits", out)
@@ -210,14 +223,14 @@ class CalibratorRun(unittest.TestCase):
         self.assertEqual(cal["base"].limits, (-135, 111))
 
     def test_power_off_for_plug_changes_and_shoulder_rehold(self):
-        cal = default_calibration()
+        cal = zero_centred()
         cal.mark_calibrated("shoulder")
         power = FakePower()
         keys = ("3\n"
                 "\n"
                 "n\n"
                 "\n" "\n"
-                "\n" "45\n" "\n" "n\n"
+                "\n" "-45\n" "\n" "n\n"
                 "\n" "\n"
                 "\n" "\n"
                 "\n" "\n"
@@ -228,8 +241,65 @@ class CalibratorRun(unittest.TestCase):
         self.assertTrue(saved["elbow"].calibrated, out)
         self.assertEqual(power.log.count(False), 3)
         self.assertTrue(power.is_on)
-        self.assertAlmostEqual(drv.pulses[0], 1500)
+        self.assertAlmostEqual(drv.pulses[0], cal["shoulder"].servos[0].pulse_for(ik.HOME_POSE["shoulder"]))
         self.assertAlmostEqual(drv.pulses[1], 1500)
+
+
+PROF_YAML = """
+servos:
+  shoulder_r: {channel: 0, joint: shoulder, zero_us: 1400, us_per_deg: 10, dir: 1, lo_deg: 0, hi_deg: 100, calibrated: true}
+  elbow_r: {channel: 1, joint: elbow, zero_us: 2200, us_per_deg: 10, dir: 1, lo_deg: -140, hi_deg: -15, calibrated: true}
+  elbow_l: {channel: 2, joint: elbow, zero_us: 800, us_per_deg: 10, dir: -1, lo_deg: -145, hi_deg: -10, calibrated: true}
+  base: {channel: 3, joint: base, zero_us: 1500, us_per_deg: 7.41, dir: 1, lo_deg: -90, hi_deg: 90, calibrated: true}
+  shoulder_l: {channel: 16, joint: shoulder, zero_us: 1600, us_per_deg: 10, dir: -1, lo_deg: 5, hi_deg: 105, calibrated: true}
+  hand: {channel: 17, joint: hand, zero_us: 900, us_per_deg: 7, dir: 1, lo_deg: 0, hi_deg: 200, calibrated: true}
+  wrist: {channel: 18, joint: wrist, zero_us: 1500, us_per_deg: 10, dir: 1, lo_deg: -45, hi_deg: 90, calibrated: false}
+  roll: {channel: 19, joint: roll, zero_us: 1500, us_per_deg: 7.41, dir: -1, lo_deg: -90, hi_deg: 90, calibrated: true}
+"""
+
+
+class ProfYaml(unittest.TestCase):
+    def load(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "servos.yaml"
+            p.write_text(PROF_YAML)
+            return from_servos_yaml(p)
+
+    def test_pulses_match_the_prof_formula(self):
+        cal, _ = self.load()
+        r, l = cal["elbow"].servos
+        self.assertAlmostEqual(r.pulse_for(-60), 2200 - 600)
+        self.assertAlmostEqual(l.pulse_for(-60), 800 + 600)
+        self.assertAlmostEqual(cal["grip"].servos[0].pulse_for(100), 1600)
+
+    def test_board_b_moves_to_sockets_12_to_15(self):
+        cal, warnings = self.load()
+        for j in config.JOINTS:
+            self.assertEqual([s.channel for s in cal[j["id"]].servos], j["channels"], j["id"])
+        self.assertFalse([w for w in warnings if "channels" in w])
+
+    def test_limits_are_where_both_servos_agree(self):
+        cal, _ = self.load()
+        self.assertEqual(cal["shoulder"].limits, (5, 100))
+        self.assertEqual(cal["elbow"].limits, (-140, -15))
+
+    def test_uncalibrated_servo_is_flagged(self):
+        cal, warnings = self.load()
+        self.assertFalse(cal["wrist"].calibrated)
+        self.assertTrue(cal["roll"].calibrated)
+        self.assertEqual(warnings, ["wrist: not calibrated in servos.yaml"])
+
+    def test_planning_uses_calibrated_limits(self):
+        cal, _ = self.load()
+        lims = ik.default_limits(cal)
+        self.assertEqual(lims["shoulder"], (5, 100))
+        self.assertEqual(lims["elbow"], (-139, -15))
+
+    def test_home_pose_fits(self):
+        cal, _ = self.load()
+        arm = Arm(FakeDriver(), cal, sleep=lambda s: None)
+        for jid in config.JOINT_IDS:
+            arm.home(jid)
 
 
 if __name__ == "__main__":

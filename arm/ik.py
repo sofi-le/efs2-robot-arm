@@ -14,8 +14,13 @@ GRASP_X = 415.0                 # between the finger pads at home (HUD tip marke
 L1 = math.dist(SHOULDER, ELBOW)                 # upper arm, ~165 mm
 L2 = math.dist(ELBOW, WRIST)                    # forearm, ~125 mm
 L3 = GRASP_X - WRIST[0]                         # wrist pivot to grab point, 187 mm
-HOME_A1 = math.degrees(math.atan2(ELBOW[1] - SHOULDER[1], ELBOW[0] - SHOULDER[0]))   # ~32.3
-HOME_A2 = math.degrees(math.atan2(WRIST[1] - ELBOW[1], WRIST[0] - ELBOW[0]))         # -45
+# Joint zeros as in the prof's servos.yaml: shoulder 0 = upper arm level, elbow 0 =
+# forearm in line with the upper arm, wrist 0 = hand in line with the forearm.
+HUD_A1 = math.degrees(math.atan2(ELBOW[1] - SHOULDER[1], ELBOW[0] - SHOULDER[0]))    # ~32.3
+HUD_A2 = math.degrees(math.atan2(WRIST[1] - ELBOW[1], WRIST[0] - ELBOW[0]))          # ~-45
+# Resting pose: the arm as drawn in the HUD (hand level, grab point at GRASP_X).
+HOME_POSE = {"base": 0.0, "shoulder": HUD_A1, "elbow": HUD_A2 - HUD_A1, "wrist": -HUD_A2,
+             "roll": 0.0, "grip": 0.0}
 
 BENCH_Z = -144.0
 RISER = (-134.0, 80.0, 106.0, 6.0)      # x from, x to, half width, top z (with the base plate)
@@ -36,15 +41,21 @@ class Unreachable(ValueError):
     pass
 
 
-def default_limits() -> dict[str, tuple[float, float]]:
-    return {j["id"]: tuple(j["limits"]) for j in config.JOINTS}
+def default_limits(cal=None) -> dict[str, tuple[float, float]]:
+    """Limits from arm/config.py, narrowed to the calibration's if one is given."""
+    lims = {j["id"]: tuple(j["limits"]) for j in config.JOINTS}
+    if cal is not None:
+        for jid, (lo, hi) in lims.items():
+            clo, chi = cal[jid].limits
+            lims[jid] = (max(lo, clo), min(hi, chi))
+    return lims
 
 
 def forward(angles: dict[str, float]) -> tuple[float, float, float]:
     """Joint angles -> grab point (x, y, z)."""
-    a1 = HOME_A1 + angles.get("shoulder", 0.0)
-    a2 = HOME_A2 + angles.get("shoulder", 0.0) + angles.get("elbow", 0.0)
-    a3 = a2 - HOME_A2 + angles.get("wrist", 0.0)          # hand angle from horizontal
+    a1 = angles.get("shoulder", 0.0)
+    a2 = a1 + angles.get("elbow", 0.0)
+    a3 = a2 + angles.get("wrist", 0.0)          # hand angle from horizontal
     r = (SHOULDER[0] + L1 * math.cos(math.radians(a1)) + L2 * math.cos(math.radians(a2))
          + L3 * math.cos(math.radians(a3)))
     h = (SHOULDER[1] + L1 * math.sin(math.radians(a1)) + L2 * math.sin(math.radians(a2))
@@ -70,16 +81,16 @@ def solve_pitch(x: float, y: float, z: float, pitch: float) -> dict[str, float]:
     a1 = math.degrees(alpha + gamma)                              # elbow up
     a2 = a1 - (180.0 - math.degrees(eps))
     return {"base": base,
-            "shoulder": a1 - HOME_A1,
-            "elbow": (a2 - a1) - (HOME_A2 - HOME_A1),
-            "wrist": pitch - a2 + HOME_A2}
+            "shoulder": a1,
+            "elbow": a2 - a1,
+            "wrist": pitch - a2}
 
 
 def low_points(angles: dict[str, float]) -> list[tuple[float, float]]:
     """(out, z) of the arm's underside in the side view: links and open hand."""
-    a1 = math.radians(HOME_A1 + angles.get("shoulder", 0.0))
-    a2 = math.radians(HOME_A2 + angles.get("shoulder", 0.0) + angles.get("elbow", 0.0))
-    p = a2 - math.radians(HOME_A2) + math.radians(angles.get("wrist", 0.0))
+    a1 = math.radians(angles.get("shoulder", 0.0))
+    a2 = a1 + math.radians(angles.get("elbow", 0.0))
+    p = a2 + math.radians(angles.get("wrist", 0.0))
     ex, ez = SHOULDER[0] + L1 * math.cos(a1), SHOULDER[1] + L1 * math.sin(a1)
     wx, wz = ex + L2 * math.cos(a2), ez + L2 * math.sin(a2)
     pts = []
@@ -102,9 +113,9 @@ def floor_z(x: float, y: float) -> float:
 
 def centre_points(angles: dict[str, float]) -> list[tuple[float, float]]:
     """(out, z) along the arm's centre line, elbow to grab point."""
-    a1 = math.radians(HOME_A1 + angles.get("shoulder", 0.0))
-    a2 = math.radians(HOME_A2 + angles.get("shoulder", 0.0) + angles.get("elbow", 0.0))
-    p = a2 - math.radians(HOME_A2) + math.radians(angles.get("wrist", 0.0))
+    a1 = math.radians(angles.get("shoulder", 0.0))
+    a2 = a1 + math.radians(angles.get("elbow", 0.0))
+    p = a2 + math.radians(angles.get("wrist", 0.0))
     ex, ez = SHOULDER[0] + L1 * math.cos(a1), SHOULDER[1] + L1 * math.sin(a1)
     wx, wz = ex + L2 * math.cos(a2), ez + L2 * math.sin(a2)
     pts = [(ex + (wx - ex) * i / 8, ez + (wz - ez) * i / 8) for i in range(9)]

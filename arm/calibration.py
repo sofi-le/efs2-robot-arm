@@ -212,8 +212,9 @@ class Calibration:
         return cls.from_json(json.loads(path.read_text()))
 
 
-def default_servo(channel: int, travel_deg: float, direction: int, grip: bool) -> ServoCal:
-    """Datasheet guess: 500-2500 us over the full travel, centred at home."""
+def default_servo(channel: int, travel_deg: float, direction: int, grip: bool,
+                  centre_deg: float = 0.0) -> ServoCal:
+    """Datasheet guess: 500-2500 us over the full travel, mid pulse at centre_deg."""
     span = config.SERVO_MAX_US - config.SERVO_MIN_US
     if grip:
         lo, hi = config.SERVO_MIN_US, config.SERVO_MAX_US
@@ -221,7 +222,8 @@ def default_servo(channel: int, travel_deg: float, direction: int, grip: bool) -
             lo, hi = hi, lo
         return ServoCal(channel, [(0, lo), (travel_deg, hi)])
     mid = config.SERVO_MID_US
-    return ServoCal(channel, [(0, mid), (travel_deg / 2, mid + direction * span / 2)])
+    return ServoCal(channel, [(centre_deg, mid),
+                              (centre_deg + travel_deg / 2, mid + direction * span / 2)])
 
 
 def default_calibration() -> Calibration:
@@ -229,9 +231,48 @@ def default_calibration() -> Calibration:
     joints = {}
     for j in config.JOINTS:
         grip = j.get("grip", False)
-        servos = [default_servo(ch, j["range"], 1 if i == 0 else -1, grip)
+        servos = [default_servo(ch, j["range"], 1 if i == 0 else -1, grip, sum(j["limits"]) / 2)
                   for i, ch in enumerate(j["channels"])]
         joints[j["id"]] = JointCal(j["id"], servos, tuple(j["limits"]))
     cal = Calibration(joints)
     cal.validate()
     return cal
+
+
+def from_servos_yaml(path: Path | str) -> tuple[Calibration, list[str]]:
+    """Read the prof's servos.yaml (pulse = zero_us + dir * us_per_deg * angle).
+
+    Returns the calibration and a list of warnings. Board B channels 16-19 move
+    to sockets 12-15, as the prof's hw.py does for one board.
+    """
+    import yaml
+    servos = yaml.safe_load(Path(path).read_text())["servos"]
+    warnings = []
+    joints = {}
+    for spec in config.JOINTS:
+        jid = spec["id"]
+        theirs = "hand" if jid == "grip" else jid
+        names = sorted((n for n, s in servos.items() if s["joint"] == theirs),
+                       key=lambda n: n.endswith("_l"))          # right-hand servo first
+        if not names:
+            raise CalibrationError(f"servos.yaml has no servo for {theirs}")
+        cals, lo, hi, done = [], -1e9, 1e9, True
+        for n in names:
+            s = servos[n]
+            ch = int(s["channel"])
+            if ch >= 16 and all(c < 16 for j in config.JOINTS for c in j["channels"]):
+                ch -= 4
+            zero, k, d = float(s["zero_us"]), float(s["us_per_deg"]), int(s["dir"])
+            cals.append(ServoCal(ch, [(0.0, zero), (10.0, zero + d * k * 10.0)]))
+            lo, hi = max(lo, float(s["lo_deg"])), min(hi, float(s["hi_deg"]))
+            done = done and bool(s.get("calibrated"))
+        if [c.channel for c in cals] != spec["channels"]:
+            warnings.append(f"{jid}: channels {[c.channel for c in cals]} in servos.yaml, "
+                            f"{spec['channels']} in arm/config.py")
+        if not done:
+            warnings.append(f"{jid}: not calibrated in servos.yaml")
+        joints[jid] = JointCal(jid, cals, (lo, hi),
+                               date.today().isoformat() if done else None)
+    cal = Calibration(joints)
+    cal.validate()
+    return cal, warnings

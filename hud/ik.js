@@ -9,8 +9,6 @@ export const GRASP_X = TIP_X - 25;                 // between the finger pads, a
 const L1 = Math.hypot(E[0] - S[0], E[1] - S[1]);
 const L2 = Math.hypot(W[0] - E[0], W[1] - E[1]);
 const L3 = GRASP_X - W[0];
-const A1 = Math.atan2(E[1] - S[1], E[0] - S[0]) / D;
-const A2 = Math.atan2(W[1] - E[1], W[0] - E[0]) / D;
 
 const RISER = [-134, 80, 106, 6];                  // x from, x to, half width, top z
 const PILLAR = [[-111, 84], [-85, 519]];            // camera post, camera head: front x, bottom z
@@ -20,8 +18,8 @@ const HAND_LOW = [[-20, -40], [80, -40], [100, -56], [120, -73], [150, -86], [20
 const PITCHES = [...Array(19).keys()].map(i => -5 * i).concat([5, 10, 15, 20, 25, 30, 35, 40, 45]);
 
 function chain(a) {
-  const a1 = (A1 + a.shoulder) * D, a2 = (A2 + a.shoulder + a.elbow) * D;
-  const p = a2 - A2 * D + a.wrist * D;
+  const a1 = a.shoulder * D, a2 = a1 + a.elbow * D;
+  const p = a2 + a.wrist * D;
   const e = [S[0] + L1 * Math.cos(a1), S[1] + L1 * Math.sin(a1)];
   const w = [e[0] + L2 * Math.cos(a2), e[1] + L2 * Math.sin(a2)];
   return { e, w, p };
@@ -42,7 +40,7 @@ function solvePitch(x, y, z, pitch) {
   const eps = Math.acos((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2));
   const a1 = (Math.atan2(hw, rw) + g) / D;
   const a2 = a1 - (180 - eps / D);
-  return { base: Math.atan2(y, x) / D, shoulder: a1 - A1, elbow: (a2 - a1) - (A2 - A1), wrist: pitch - a2 + A2 };
+  return { base: Math.atan2(y, x) / D, shoulder: a1, elbow: a2 - a1, wrist: pitch - a2 };
 }
 
 function hitsSomething(a) {

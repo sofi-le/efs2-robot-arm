@@ -3,6 +3,7 @@
 
     python3 calibrate.py           # on the Pi
     python3 calibrate.py --fake    # no hardware
+    python3 calibrate.py --import ~/arm_code/servos.yaml   # use the prof's calibration
 """
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ from contextlib import contextmanager
 
 from arm import config
 from arm.calibration import (DEFAULT_PATH, Calibration, CalibrationError, JointCal,
-                             LimitError, ServoCal)
+                             LimitError, ServoCal, from_servos_yaml)
 from arm.motion import Arm
 from arm.power import make_power, power_up, shutdown, sigterm_as_interrupt
 from arm.pwm import make_driver
@@ -352,7 +353,7 @@ class Calibrator:
     @staticmethod
     def summary(s: ServoCal) -> str:
         home = s.pulse_for(0)
-        return (f"home {home:.0f} us ({home - config.SERVO_MID_US:+.0f} us from centre), "
+        return (f"0 deg {home:.0f} us ({home - config.SERVO_MID_US:+.0f} us from centre), "
                 f"{s.us_per_deg:.2f} us/deg, direction {s.direction:+d}")
 
     def test_joint(self, jid: str):
@@ -400,12 +401,29 @@ class Calibrator:
                     return
 
 
+def import_yaml(src, dest):
+    cal, warnings = from_servos_yaml(src)
+    for jid, j in cal.joints.items():
+        lo, hi = j.limits
+        print(f"{jid:9s} {lo:7.1f} to {hi:6.1f} deg   " + "   ".join(
+            f"ch{s.channel}: {Calibrator.summary(s)}" for s in j.servos))
+    for w in warnings:
+        print("WARNING:", w)
+    cal.save(dest)
+    print(f"Saved {dest}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--fake", action="store_true",
                         help="no hardware: print the pulses instead of sending them")
     parser.add_argument("--file", default=DEFAULT_PATH, help="calibration file")
+    parser.add_argument("--import", dest="yaml", metavar="SERVOS_YAML",
+                        help="convert the prof's servos.yaml into the calibration file")
     args = parser.parse_args()
+    if args.yaml:
+        import_yaml(args.yaml, args.file)
+        return
 
     sigterm_as_interrupt()
     cal = Calibration.load(args.file)

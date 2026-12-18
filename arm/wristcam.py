@@ -34,8 +34,7 @@ def _axes(base_deg, pitch_deg):
 
 
 def _hand_pitch(angles):
-    return ik.HOME_A2 + angles.get("shoulder", 0.0) + angles.get("elbow", 0.0) \
-        - ik.HOME_A2 + angles.get("wrist", 0.0)
+    return angles.get("shoulder", 0.0) + angles.get("elbow", 0.0) + angles.get("wrist", 0.0)
 
 
 def cam_pose(angles):

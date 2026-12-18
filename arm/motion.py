@@ -4,6 +4,7 @@ from __future__ import annotations
 import time
 
 from .calibration import Calibration
+from .ik import HOME_POSE
 
 
 class Stopped(Exception):
@@ -69,7 +70,7 @@ class Arm:
         return deg
 
     def home(self, jid: str):
-        self.move(jid, self.cal[jid].clamp(0.0))
+        self.move(jid, self.cal[jid].clamp(HOME_POSE.get(jid, 0.0)))
 
     def release(self, jid: str):
         for s in self.cal[jid].servos:

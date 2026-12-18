@@ -10,12 +10,12 @@ SERVO_MID_US = 1500
 BOARD_ADDRESSES = (0x40, 0x41)
 CHANNELS_PER_BOARD = 16
 
-# limits: degrees from home (grip: servo degrees, 0 = open)
+# limits: joint degrees, zeros as in the prof's servos.yaml (grip: servo degrees, 0 = open)
 JOINTS = [
     dict(id="base", name="Base", channels=[3], range=270, limits=(-135, 111)),
-    dict(id="shoulder", name="Shoulder", channels=[0, 12], range=180, limits=(-35, 73)),
-    dict(id="elbow", name="Elbow", channels=[1, 2], range=180, limits=(-62, 90)),
-    dict(id="wrist", name="Wrist pitch", channels=[14], range=180, limits=(-90, 90)),
+    dict(id="shoulder", name="Shoulder", channels=[0, 12], range=180, limits=(-3, 105)),
+    dict(id="elbow", name="Elbow", channels=[1, 2], range=180, limits=(-139, 13)),
+    dict(id="wrist", name="Wrist pitch", channels=[14], range=180, limits=(-45, 135)),
     dict(id="roll", name="Wrist roll", channels=[15], range=270, limits=(-135, 135)),
     dict(id="grip", name="Grip", channels=[13], range=270, limits=(0, 270), grip=True),
 ]
@@ -31,9 +31,9 @@ SWITCH_PIN = 27
 
 HOME_HINT = {
     "base": "arm pointing straight forward along the base plate's long axis",
-    "shoulder": "upper arm 32 deg UP from horizontal (shoulder bearing to elbow bearing)",
-    "elbow": "forearm 45 deg DOWN from horizontal (elbow bearing to wrist bearing)",
-    "wrist": "hand level: horizontal, pointing straight out",
-    "roll": "palm facing the same way as in the assembly guide / HUD home",
+    "shoulder": "upper arm level (shoulder bearing to elbow bearing horizontal)",
+    "elbow": "forearm in line with the upper arm",
+    "wrist": "hand in line with the forearm",
+    "roll": "finger C straight down",
     "grip": "fingers fully open",
 }

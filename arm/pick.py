@@ -8,7 +8,7 @@ from . import ik
 
 # Arm folded up and back so the turret camera can see the bench (hides the
 # least of the work area of all safe poses; checked in the simulator).
-LOOK_POSE = {"base": 0.0, "shoulder": 66.0, "elbow": -60.0, "wrist": -60.0}
+LOOK_POSE = {"base": 0.0, "shoulder": 98.3, "elbow": -137.2, "wrist": -15.1}
 # The look pose still hides a strip straight ahead, 180-300 mm out, so look
 # again with the base turned.
 LOOK_BASES = (0.0, -30.0, 30.0)

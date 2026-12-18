@@ -6,7 +6,7 @@ import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { acceleratedRaycast } from 'three-mesh-bvh';
 import { Collider, volumeCm3 } from './collision.js';
 import { solve as ikSolve } from './ik.js';
-import { PIV, BENCH_Z, TIP_X, GRIP_OPEN_DEG, GRIP_CLOSED_DEG, MEMBERS, JOINTS, LIMIT_MARGIN, DEFAULT_LIMITS } from './arm-data.js';
+import { PIV, BENCH_Z, TIP_X, GRIP_OPEN_DEG, GRIP_CLOSED_DEG, MEMBERS, JOINTS, LIMIT_MARGIN, DEFAULT_LIMITS, HOME } from './arm-data.js';
 
 const PAGE = document.body.dataset.page || 'sim';   // 'sim' or 'test'
 
@@ -14,14 +14,14 @@ const PAGE = document.body.dataset.page || 'sim';   // 'sim' or 'test'
 // Joint list, geometry and default limits live in arm-data.js (shared with the dimensions page).
 // The test page keeps its own limits, so trying a modified part never changes
 // the simulator's.
-const LIMITS_KEY = PAGE === 'test' ? 'arm-sim-limits-test-v1' : 'arm-sim-limits-v1';
+const LIMITS_KEY = PAGE === 'test' ? 'arm-sim-limits-test-v2' : 'arm-sim-limits-v2';
 let savedLimits = {};
 try { savedLimits = JSON.parse(localStorage.getItem(LIMITS_KEY) || '{}'); } catch { savedLimits = {}; }
 for (const j of JOINTS) {
-  j.min = j.grip ? 0 : -j.range / 2;
-  j.max = j.grip ? j.range : j.range / 2;
+  j.home = HOME[j.id];
+  j.min = j.grip ? 0 : Math.round(j.home - j.range / 2);
+  j.max = j.grip ? j.range : Math.round(j.home + j.range / 2);
   [j.lo, j.hi] = savedLimits[j.id] || DEFAULT_LIMITS[j.id];
-  j.home = 0;
   j.cur = j.tgt = j.home;
   j.moving = false;
   j.atLimit = false;
@@ -233,7 +233,7 @@ function setupCollisions() {
   for (const [name, m] of Object.entries(meshes)) if (!SKIP.test(name)) collider.add(m, rigidGroup(name));
   // Baseline: the assembled pose exactly as drawn in CAD (fingers at 0°).
   const saved = JOINTS.map(j => j.cur);
-  for (const j of JOINTS) j.cur = j.grip ? -GRIP_OPEN_DEG / (GRIP_CLOSED_DEG - GRIP_OPEN_DEG) * 270 : 0;
+  for (const j of JOINTS) j.cur = j.grip ? -GRIP_OPEN_DEG / (GRIP_CLOSED_DEG - GRIP_OPEN_DEG) * 270 : j.home;
   applyPose();
   homeOverlaps = runCheck();
   baseline = new Set(homeOverlaps.map(h => pairKey(h.a, h.b)));
@@ -299,12 +299,13 @@ collEl.addEventListener('mouseleave', () => { hoverPair = null; highlight(); });
 
 // kinematics
 function applyPose() {
-  G.base.outer.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), J.base.cur * D2R);
+  const rel = j => (J[j].cur - J[j].home) * D2R;          // the CAD model is drawn at home
+  G.base.outer.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), rel('base'));
   const pitch = new THREE.Vector3(0, -1, 0);           // + = counter-clockwise in side view (up)
-  G.shoulder.outer.quaternion.setFromAxisAngle(pitch, J.shoulder.cur * D2R);
-  G.elbow.outer.quaternion.setFromAxisAngle(pitch, J.elbow.cur * D2R);
-  G.wrist.outer.quaternion.setFromAxisAngle(pitch, J.wrist.cur * D2R);
-  G.roll.outer.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), J.roll.cur * D2R);
+  G.shoulder.outer.quaternion.setFromAxisAngle(pitch, rel('shoulder'));
+  G.elbow.outer.quaternion.setFromAxisAngle(pitch, rel('elbow'));
+  G.wrist.outer.quaternion.setFromAxisAngle(pitch, rel('wrist'));
+  G.roll.outer.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), rel('roll'));
   const fd = fingerDeg(J.grip.cur);
   for (const f of Object.values(fingerRig)) f.joint.outer.quaternion.setFromAxisAngle(f.axis, f.sign * fd * D2R);
   if (spoolJoint) spoolJoint.outer.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (J.grip.cur - 135) * D2R);
@@ -357,7 +358,7 @@ for (const j of JOINTS) {
     <div class="jlim">
       <label>Limits <input type="number" data-l="lo" step="1" min="${j.min}" max="${j.max}" aria-label="${j.name} lower limit"></label>
       <label>to <input type="number" data-l="hi" step="1" min="${j.min}" max="${j.max}" aria-label="${j.name} upper limit"></label>
-      <span class="dim">${j.grip ? '° of travel' : '° from home'}</span>
+      <span class="dim">${j.grip ? '° of travel' : `° (home ${j.home.toFixed(1)}°)`}</span>
       <button data-a="measure" title="Sweep this joint from the current pose until parts collide">Measure</button>
     </div>
     <div class="jmsg dim" hidden></div>`;
@@ -475,8 +476,7 @@ function renderJointRows() {
   for (const j of JOINTS) {
     j.el.querySelector('[data-f=ang]').textContent = j.grip
       ? `${Math.round((j.cur / j.range) * 100)}% closed`
-      : Math.abs(j.cur) < 0.05 ? '0° (home)'
-        : `${j.cur > 0 ? '+' : ''}${j.cur.toFixed(1)}° ${j.cur > 0 ? j.dir[0] : j.dir[1]}`;
+      : `${j.cur > 0 ? '+' : ''}${j.cur.toFixed(1)}°` + (Math.abs(j.cur - j.home) < 0.05 ? ' (home)' : '');
     j.el.querySelector('[data-f=ang]').classList.toggle('limit', j.atLimit);
     if (j.grip) j.el.querySelector('.jnote').textContent = `${j.note} · fits objects up to Ø${gripOpening().toFixed(0)} mm`;
     j.el.classList.toggle('moving', j.moving);
@@ -1021,7 +1021,7 @@ window.hud = { JOINTS, meshes, G, fingerRig, padLocal, camera, raycaster, get hi
 
   checkPose(pose) {
     const saved = JOINTS.map(j => j.cur);
-    for (const j of JOINTS) j.cur = pose[j.id] ?? 0;
+    for (const j of JOINTS) j.cur = pose[j.id] ?? j.home;
     applyPose();
     const h = runCheck({ skipPair: (a, b) => baseline.has(pairKey(a, b)) && !isMod(a) && !isMod(b) });
     JOINTS.forEach((j, i) => { j.cur = saved[i]; });

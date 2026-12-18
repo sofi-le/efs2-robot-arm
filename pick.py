@@ -117,7 +117,7 @@ def main():
     if not cam2arm.measured:
         print("note: camera position is a placeholder; expect a few cm of error", file=sys.stderr)
     centre_z = BENCH_Z_MM + args.stand + args.fruit / 2
-    limits = ik.default_limits()
+    limits = ik.default_limits(Calibration.load(args.file))
 
     cam = (FileCamera(args.image) if args.image else
            RealSenseCamera() if args.realsense else WebCamera(args.webcam))

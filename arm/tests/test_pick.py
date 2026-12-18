@@ -11,7 +11,7 @@ class Pick(unittest.TestCase):
         self.assertTrue(ik.within(pick.LOOK_POSE, ik.default_limits()))
 
     def test_home_to_look_has_a_safe_order(self):
-        home = dict(base=0, shoulder=0, elbow=0, wrist=0)
+        home = {j: ik.HOME_POSE[j] for j in pick.ARM_JOINTS}
         self.assertEqual(sorted(pick.safe_order(home, pick.LOOK_POSE)), ["elbow", "shoulder", "wrist"])
 
     def test_approach_ends_on_the_fruit_along_the_hand(self):
@@ -48,7 +48,7 @@ class WristCam(unittest.TestCase):
         width, height, fx, fy, cx, cy = 1280, 720, 985.0, 985.0, 640.0, 360.0
 
     def test_lens_at_cad_position_at_home(self):
-        o, right, down, fwd = wristcam.cam_pose({})
+        o, right, down, fwd = wristcam.cam_pose(ik.HOME_POSE)
         for a, b in zip(o, (220.5, 0.0, 148.5)):
             self.assertAlmostEqual(a, b, places=6)
         self.assertAlmostEqual(fwd[0], 1.0)

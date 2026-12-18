@@ -84,11 +84,11 @@ def main():
             print(f"ch{ch} -> {us:.0f} us (uncalibrated)")
             driver.set_us(ch, us)
         elif args.reach:
-            angles, pitch = ik.solve(*args.reach, pitch=args.pitch)   # check before moving
+            angles, pitch = ik.solve(*args.reach, pitch=args.pitch, limits=ik.default_limits(cal))   # check before moving
             print(f"hand {pitch:g} deg: " + ", ".join(f"{j} {a:.1f}" for j, a in angles.items()))
             for jid in ("roll", "wrist", "elbow", "shoulder", "base"):
                 arm.home(jid)                      # start from a known pose
-            for jid in pick.safe_order({j: 0.0 for j in pick.ARM_JOINTS}, angles):
+            for jid in pick.safe_order({j: ik.HOME_POSE[j] for j in pick.ARM_JOINTS}, angles):
                 print(f"{jid} -> {angles[jid]:.1f}")
                 arm.move(jid, angles[jid])
         elif args.joint == "home":

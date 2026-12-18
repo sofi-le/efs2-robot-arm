@@ -32,7 +32,8 @@ export const MEMBERS = {
 };
 
 
-// Arm joints store the angle from the assembled pose (servo centred, 1500 us).
+// Joint zeros as in the prof's servos.yaml: base forward, upper arm level, forearm in
+// line with the upper arm, hand in line with the forearm, finger C down.
 // Grip stores the servo angle directly (0 = open).
 // first servo of a pair is the right-hand one (shoulder R = 0, elbow R = 1)
 export const JOINTS = [
@@ -43,13 +44,19 @@ export const JOINTS = [
   { id: 'roll', name: 'Wrist roll', note: 'Twists the hand', ch: [15], range: 270, keys: ['t', 'g'], dir: ['↺', '↻'] },
   { id: 'grip', name: 'Grip', note: 'Opens and closes the three fingers', ch: [13], range: 270, keys: ['y', 'h'], dir: ['close', 'open'], grip: true },
 ];
-// Soft limits: how far the software lets each joint go, inside the servo's travel. 
-// Defaults are the collision-free ranges measured from the home pose
+// Home: the pose drawn in CAD (same as HOME_POSE in arm/ik.py).
+const deg = r => r * 180 / Math.PI;
+const A1 = deg(Math.atan2(PIV.elbow[2] - PIV.shoulder[2], PIV.elbow[0] - PIV.shoulder[0]));
+const A2 = deg(Math.atan2(PIV.wrist[2] - PIV.elbow[2], PIV.wrist[0] - PIV.elbow[0]));
+export const HOME = { base: 0, shoulder: A1, elbow: A2 - A1, wrist: -A2, roll: 0, grip: 0 };
+
+// Soft limits: how far the software lets each joint go, inside the servo's travel.
+// Defaults are the collision-free ranges measured around the home pose
 
 export const LIMIT_MARGIN = 3;
 export const DEFAULT_LIMITS = {
-  base: [-135, 111], shoulder: [-35, 73], elbow: [-62, 90],
-  wrist: [-90, 90], roll: [-135, 135], grip: [0, 270],
+  base: [-135, 111], shoulder: [-3, 105], elbow: [-139, 13],
+  wrist: [-45, 135], roll: [-135, 135], grip: [0, 270],
 };
 
 export const SECTIONS = [

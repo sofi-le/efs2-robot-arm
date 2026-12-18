@@ -126,7 +126,7 @@ class Robot:
         self.arm = Arm(self.driver, self.cal)
         self.stop_evt = threading.Event()
         self.arm.should_stop = self.stop_evt.is_set
-        self.limits = ik.default_limits()
+        self.limits = ik.default_limits(self.cal)
         self.cam2arm = CameraToArm.load()
         self.cfg = det.Config(colors=tuple(c.strip() for c in args.colors.split(",")))
         if args.oranges or args.yolo:
@@ -224,7 +224,7 @@ class Robot:
     def a_home(self):
         if all(self.arm.angles[j] is not None for j in pick.ARM_JOINTS):
             self.arm.move("roll", 0.0)
-            self.go({j: 0.0 for j in pick.ARM_JOINTS})
+            self.go({j: ik.HOME_POSE[j] for j in pick.ARM_JOINTS})
             self.arm.home("grip")
         else:
             for j in HOME_ORDER:

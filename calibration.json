@@ -1,0 +1,189 @@
+{
+  "version": 1,
+  "pwm_hz": 50,
+  "note": "points are [joint_deg, pulse_us]. Recalibrate after changing a servo or horn.",
+  "joints": {
+    "base": {
+      "limits": [
+        -90.0,
+        86.4
+      ],
+      "calibrated_on": "2026-12-18",
+      "servos": [
+        {
+          "channel": 3,
+          "points": [
+            [
+              0.0,
+              1529.5
+            ],
+            [
+              10.0,
+              1640.6100000000001
+            ]
+          ],
+          "trim_us": 0.0,
+          "min_us": 500,
+          "max_us": 2500
+        }
+      ]
+    },
+    "shoulder": {
+      "limits": [
+        0.0,
+        105.0
+      ],
+      "calibrated_on": "2026-12-18",
+      "servos": [
+        {
+          "channel": 0,
+          "points": [
+            [
+              0.0,
+              2272.0
+            ],
+            [
+              10.0,
+              2160.89
+            ]
+          ],
+          "trim_us": 0.0,
+          "min_us": 500,
+          "max_us": 2500
+        },
+        {
+          "channel": 12,
+          "points": [
+            [
+              0.0,
+              728.0
+            ],
+            [
+              10.0,
+              839.11
+            ]
+          ],
+          "trim_us": 0.0,
+          "min_us": 500,
+          "max_us": 2500
+        }
+      ]
+    },
+    "elbow": {
+      "limits": [
+        -150.0,
+        -15.0
+      ],
+      "calibrated_on": "2026-12-18",
+      "servos": [
+        {
+          "channel": 1,
+          "points": [
+            [
+              0.0,
+              488.7
+            ],
+            [
+              10.0,
+              377.59
+            ]
+          ],
+          "trim_us": 0.0,
+          "min_us": 500,
+          "max_us": 2500
+        },
+        {
+          "channel": 2,
+          "points": [
+            [
+              0.0,
+              2511.3
+            ],
+            [
+              10.0,
+              2622.4100000000003
+            ]
+          ],
+          "trim_us": 0.0,
+          "min_us": 500,
+          "max_us": 2500
+        }
+      ]
+    },
+    "wrist": {
+      "limits": [
+        -45.0,
+        52.0
+      ],
+      "calibrated_on": "2026-12-18",
+      "servos": [
+        {
+          "channel": 14,
+          "points": [
+            [
+              0.0,
+              1912.2
+            ],
+            [
+              10.0,
+              2023.31
+            ]
+          ],
+          "trim_us": 0.0,
+          "min_us": 500,
+          "max_us": 2500
+        }
+      ]
+    },
+    "roll": {
+      "limits": [
+        -120.1,
+        135.0
+      ],
+      "calibrated_on": "2026-12-18",
+      "servos": [
+        {
+          "channel": 15,
+          "points": [
+            [
+              0.0,
+              1399.5
+            ],
+            [
+              10.0,
+              1473.57
+            ]
+          ],
+          "trim_us": 0.0,
+          "min_us": 500,
+          "max_us": 2500
+        }
+      ]
+    },
+    "grip": {
+      "limits": [
+        0.0,
+        77.1
+      ],
+      "calibrated_on": "2026-12-18",
+      "servos": [
+        {
+          "channel": 13,
+          "points": [
+            [
+              0.0,
+              1505.5
+            ],
+            [
+              10.0,
+              1431.43
+            ]
+          ],
+          "trim_us": 0.0,
+          "min_us": 500,
+          "max_us": 2500
+        }
+      ]
+    }
+  }
+}

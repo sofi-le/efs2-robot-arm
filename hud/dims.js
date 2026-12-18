@@ -33,7 +33,7 @@ renderGlance(null);
 $('jtable').innerHTML = `<thead><tr><th>Joint</th><th>Servo travel</th><th>Allowed range</th></tr></thead><tbody>${
   JOINTS.map(j => {
     const [lo, hi] = DEFAULT_LIMITS[j.id];
-    const r = j.grip ? `${lo}° to ${hi}° (open to closed)` : `${lo >= 0 ? '+' : ''}${lo}° to +${hi}° from home`;
+    const r = j.grip ? `${lo}° to ${hi}° (open to closed)` : `${lo}° to ${hi}°`;
     return `<tr><td>${j.name}</td><td>${j.range}°</td><td>${r}</td></tr>`;
   }).join('')}</tbody>`;
 
