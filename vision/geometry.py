@@ -13,7 +13,7 @@ EXTRINSICS_PATH = Path(__file__).resolve().parent.parent / "camera_extrinsics.js
 TURRET_TOP_Z_MM = 78.0          # top of turret_deck in the CAD (arm frame)
 CAMERA_ABOVE_TURRET_MM = 483.0  # 19 in, measured on the arm
 CAMERA_BEHIND_MM = 85.0         # behind the base axis: from the CAD, check on the arm
-TILT_DOWN_DEG = None            # degrees below horizontal: MEASURE IT (None = aim at AIM_POINT_MM)
+TILT_DOWN_DEG = 25.0            # degrees below horizontal (mount reads ~155 deg, CAD plate 26.6)
 AIM_POINT_MM = np.array([250.0, 0.0, -144.0])   # on the bench in front of the arm
 
 

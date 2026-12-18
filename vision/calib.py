@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 
 from .geometry import (CAMERA_ABOVE_TURRET_MM, CAMERA_BEHIND_MM, TURRET_TOP_Z_MM,
-                       AIM_POINT_MM, CameraToArm, rot_z)
+                       TILT_DOWN_DEG, AIM_POINT_MM, CameraToArm, rot_z)
 
 NAMES = ("behind", "side", "height", "tilt", "yaw", "roll")
 UNITS = ("mm", "mm", "mm", "deg", "deg", "deg")
@@ -15,7 +15,8 @@ SPREAD = np.array([40.0, 30.0, 40.0, 25.0, 15.0, 10.0])
 def default_params() -> np.ndarray:
     eye = np.array([-CAMERA_BEHIND_MM, 0.0, TURRET_TOP_Z_MM + CAMERA_ABOVE_TURRET_MM])
     d = AIM_POINT_MM - eye
-    tilt = np.degrees(np.arctan2(-d[2], np.hypot(d[0], d[1])))
+    tilt = (TILT_DOWN_DEG if TILT_DOWN_DEG is not None
+            else np.degrees(np.arctan2(-d[2], np.hypot(d[0], d[1]))))
     return np.array([CAMERA_BEHIND_MM, 0.0, CAMERA_ABOVE_TURRET_MM, tilt, 0.0, 0.0])
 
 

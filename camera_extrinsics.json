@@ -1,0 +1,29 @@
+{
+  "note": "4x4 transform, camera optical frame (m, scaled to mm) -> turret frame (arm frame with the base at 0 deg, mm). The camera turns with the base.",
+  "T_turret_cam": [
+    [
+      -0.037198,
+      -0.415128,
+      0.909002,
+      -100.3
+    ],
+    [
+      -0.998804,
+      0.044329,
+      -0.020628,
+      0.5
+    ],
+    [
+      -0.031732,
+      -0.908682,
+      -0.416281,
+      546.8
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ]
+}
