@@ -2,15 +2,31 @@
 from __future__ import annotations
 
 import json
+import mimetypes
 import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 import cv2
 import numpy as np
 
 from .geometry import base_angle_to, deproject, on_plane
+
+ROOT = Path(__file__).resolve().parent.parent
+STATIC = ("hud", "cad")         # folders the 3D view needs
+
+
+def static_file(url: str) -> Path | None:
+    """The file for a /hud/ or /cad/ address, or None if it isn't in those folders."""
+    path = (ROOT / unquote(urlsplit(url).path).lstrip("/")).resolve()
+    if path.is_dir():
+        path = path / "index.html"
+    ok = any(path.is_relative_to(ROOT / d) for d in STATIC) and path.is_file()
+    return path if ok else None
+
 
 PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>Arm live view</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -161,6 +177,9 @@ class LiveView:
                     self._send(json.dumps(view._snapshot(), default=float).encode(), "application/json")
                 elif self.path.startswith("/feed/"):
                     self._stream(self.path[len("/feed/"):])
+                elif f := static_file(self.path):
+                    self._send(f.read_bytes(), "text/javascript" if f.suffix == ".js" else
+                               mimetypes.guess_type(f.name)[0] or "application/octet-stream")
                 else:
                     self.send_error(404)
 

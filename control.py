@@ -7,6 +7,7 @@
 """
 import argparse
 import math
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -28,6 +29,7 @@ from vision.live import LiveView, annotate, depth_image
 KEYS = {"base": ("q", "a"), "shoulder": ("w", "s"), "elbow": ("e", "d"),
         "wrist": ("r", "f"), "roll": ("t", "g"), "grip": ("y", "h")}
 HOME_ORDER = ("grip", "roll", "wrist", "elbow", "shoulder", "base")
+SETUP_SPEED = 10.0      # deg/s in setup mode, where nothing stops a collision
 PHOTOS = Path(__file__).resolve().parent / "photos"
 
 
@@ -142,6 +144,7 @@ class Robot:
         self.busy = None
         self.target = self.plan = self.sim_fruit = None
         self.motion = threading.RLock()
+        self.setup = None                   # setup mode: {"old": calibration, "marks": {joint: {lo, hi}}}
         self.jog_keys, self.jog_fine, self.jog_t = {}, False, 0.0
         self.turret = self.wrist = None
         self.samples = []
@@ -153,8 +156,20 @@ class Robot:
     def centre_z(self):
         return BENCH_Z_MM + self.settings["stand"] + self.settings["fruit"] / 2
 
+    def swapped(self):
+        """Where each two-servo joint would really be if its two plugs were swapped."""
+        out = {}
+        for j, deg in self.arm.angles.items():
+            s = self.cal[j].servos
+            if len(s) == 2:
+                out[j] = s[0].angle_for(s[1].pulse_for(ik.HOME_POSE[j] if deg is None else deg))
+        return out
+
     def status(self):
-        return {"joints": dict(self.arm.angles), "powered": self.powered, "busy": self.busy,
+        return {"limits": {j: self.cal[j].reach() if self.setup else self.cal[j].limits
+                           for j in self.arm.angles},
+                "setup": self.setup["marks"] if self.setup else None, "swapped": self.swapped(),
+                "joints": dict(self.arm.angles), "powered": self.powered, "busy": self.busy,
                 "palm switch": "pressed" if self.switch.is_pressed else "open",
                 "target": [round(v) for v in self.target] if self.target else None,
                 "hand": self.plan["pitch"] if self.plan else None, "settings": self.settings,
@@ -169,6 +184,8 @@ class Robot:
         needs_power = name not in ("find", "power on", "power off")
         if needs_power and not self.powered:
             return {"error": "power is off"}
+        if self.setup and name not in ("power on", "power off"):
+            return {"error": "finish setup first: Save or Cancel"}
         self.busy = name
         self.stop_evt.clear()
 
@@ -193,6 +210,10 @@ class Robot:
         self.view.say("STOP pressed")
 
     def go(self, goal):
+        for j in pick.ARM_JOINTS:           # setup can leave a joint past its new limits
+            cur = self.arm.angles[j]
+            if cur is not None and cur != self.cal[j].clamp(cur):
+                self.arm.move(j, self.cal[j].clamp(cur), check_limits=False)
         pick.travel(self.arm, goal, self.limits)
 
     def need(self, what):
@@ -218,7 +239,7 @@ class Robot:
     def a_home(self):
         if all(self.arm.angles[j] is not None for j in pick.ARM_JOINTS):
             self.arm.move("roll", 0.0)
-            self.go({j: ik.HOME_POSE[j] for j in pick.ARM_JOINTS})
+            self.go({j: self.cal[j].clamp(ik.HOME_POSE[j]) for j in pick.ARM_JOINTS})
             self.arm.home("grip")
         else:
             for j in HOME_ORDER:
@@ -423,21 +444,22 @@ class Robot:
             if not keys or not self.powered or self.busy or time.time() - self.jog_t > 0.35:
                 told = None
                 continue
-            speed = self.settings["speed"] * (0.25 if self.jog_fine else 1.0)
+            speed = (SETUP_SPEED if self.setup else self.settings["speed"]) * (0.25 if self.jog_fine else 1.0)
             with self.motion:
                 for jid, d in keys.items():
                     cur = self.arm.angles.get(jid)
                     if cur is None or d == 0:
                         continue
                     step = d * speed * dt * (3 if jid == "grip" else 1)
-                    want = self.cal[jid].clamp(cur + step)
+                    lo, hi = self.cal[jid].reach() if self.setup else self.cal[jid].limits
+                    want = min(cur + step, max(hi, cur)) if d > 0 else max(cur + step, min(lo, cur))
                     if want == cur:
                         if told != jid:
                             self.view.say(f"{jid} is at its limit ({cur:.0f} deg)")
                             told = jid
                         continue
                     pose = {j: self.arm.angles[j] or 0.0 for j in pick.ARM_JOINTS}
-                    if jid in pose:
+                    if jid in pose and not self.setup:
                         pose[jid] = want
                         if ik.hits_something(pose):
                             if told != jid:
@@ -445,11 +467,83 @@ class Robot:
                                               "camera post. Raise the shoulder or press Home.")
                                 told = jid
                             continue
-                    self.arm._send(jid, want)
+                    self.arm._send(jid, want, check_limits=False)
 
     def jog(self, keys, fine):
         self.jog_keys = {j: int(np.sign(d)) for j, d in keys.items() if j in KEYS}
         self.jog_fine, self.jog_t = bool(fine), time.time()
+        return {"ok": True}
+
+    # ---- setup mode: no limits, mark them by hand ----------------------------
+    def setup_post(self, what, jid):
+        if self.busy:
+            return {"error": f"busy: {self.busy}"}
+        with self.motion:
+            if what == "start":
+                if not self.setup:
+                    self.setup = {"old": self.cal.to_json(), "marks": {}}
+                    self.view.say("SETUP: limits and collision checks are OFF. Moves are slow.")
+                return {"ok": True}
+            if not self.setup:
+                return {"error": "not in setup mode"}
+            if what == "cancel":
+                self._use(Calibration.from_json(self.setup["old"]))
+                self.setup = None
+                self.view.say("Setup cancelled: old limits are back.")
+                return {"ok": True}
+            if what == "save":
+                return self._setup_save()
+            if jid not in self.cal.joints:
+                return {"error": f"unknown joint {jid}"}
+            now, marks = self.arm.angles[jid], self.setup["marks"]
+            if now is None:
+                return {"error": "power is off"}
+            if what in ("lo", "hi"):
+                marks.setdefault(jid, {})[what] = round(now, 1)
+                self.view.say(f"{jid} {'min' if what == 'lo' else 'max'} marked at {now:.1f} deg")
+            elif what in ("home", "flip"):
+                new = ik.HOME_POSE[jid] if what == "home" else now
+                self.cal[jid].rezero(now, new, flip=what == "flip")
+                self.arm.angles[jid] = new
+                again = " Mark its min and max again." if marks.pop(jid, None) else ""
+                self.view.say((f"{jid}: this spot is now home ({new:.1f} deg)." if what == "home"
+                               else f"{jid}: direction flipped.") + again)
+            else:
+                return {"error": "unknown"}
+            return {"ok": True}
+
+    def _use(self, cal):
+        """Switch calibration without moving: work the angles out again from the pulses."""
+        for j, deg in self.arm.angles.items():
+            if deg is not None:
+                us = self.cal[j].leader.pulse_for(deg)
+                self.arm.angles[j] = cal[j].leader.angle_for(us)
+        self.cal = self.arm.cal = cal
+        self.limits = ik.default_limits(cal)
+        self.target = self.plan = None
+
+    def _setup_save(self):
+        new = Calibration.from_json(self.setup["old"])
+        for j, jc in self.cal.joints.items():
+            new[j].servos = jc.servos
+            m, (lo, hi), (rlo, rhi) = self.setup["marks"].get(j, {}), jc.limits, jc.reach()
+            lo, hi = max(m.get("lo", lo), rlo), min(m.get("hi", hi), rhi)
+            if hi - lo < 5:
+                return {"error": f"{j}: min {lo:.0f} and max {hi:.0f} don't make a range. Mark both again."}
+            new[j].limits = (lo, hi)
+            if m:
+                new.mark_calibrated(j)
+        path = Path(self.args.file)
+        try:
+            new.validate()
+            if path.exists():
+                shutil.copy(path, path.with_suffix(".backup.json"))
+            new.save(path)
+        except (ValueError, OSError) as e:
+            return {"error": f"not saved: {e}"}
+        self._use(new)
+        self.setup = None
+        self.view.say("Setup saved. Limits and collision checks are back on.")
         return {"ok": True}
 
     # ---- API ---------------------------------------------------------------
@@ -459,6 +553,8 @@ class Robot:
             return {"ok": True}
         if path == "/api/jog":
             return self.jog(data.get("keys", {}), data.get("fine", False))
+        if path.startswith("/api/setup/"):
+            return self.setup_post(path.rsplit("/", 1)[1], data.get("joint"))
         if path == "/api/settings":
             for k, v in data.items():
                 if k in self.settings:

@@ -223,3 +223,11 @@ main.dims { grid-template-columns: 1fr 440px; }
 .ik input { width: 100%; min-width: 0; }
 .ikmsg { font-size: 12px; margin: 6px 0 0; }
 .ikmsg.bad { color: var(--bad); }
+
+/* live view of the real arm (?live=1) */
+.livemode .topnav, .livemode .panel, .livemode .toolbar, .livemode .hint { display: none; }
+.livemode main { display: block; }
+.livemode .viewport { height: 100vh; }
+.live { position: absolute; left: 10px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 4px 12px;
+  align-items: center; font-size: 12px; background: var(--panel); padding: 6px 9px; border-radius: 6px; }
+.live[hidden] { display: none; }

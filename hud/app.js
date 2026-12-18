@@ -556,10 +556,31 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { shift = e.shiftKey; held.delete(e.key.toLowerCase()); });
 addEventListener('blur', () => held.clear());
 
+// Live mode: follow the angles control.py is sending to the real arm
+const LIVE = new URLSearchParams(location.search).has('live');
+if (LIVE) {
+  document.body.classList.add('livemode');
+  document.getElementById('live').hidden = false;
+  if (parent !== window) addEventListener('pointerup', () => parent.focus());   // keys keep driving the arm
+  const note = document.getElementById('liveNote');
+  const poll = async () => {
+    try {
+      const s = (await (await fetch('/state.json', { cache: 'no-store' })).json()).state;
+      for (const j of JOINTS) {
+        const swap = document.querySelector(`[data-swap=${j.id}]`)?.checked;
+        j.tgt = (swap ? s.swapped[j.id] : s.joints[j.id]) ?? j.home;
+      }
+      note.textContent = s.powered ? 'live' : 'power off: showing Home';
+    } catch { note.textContent = 'lost connection'; }
+    setTimeout(poll, 150);
+  };
+  poll();
+}
+
 function step(dt) {
   for (const j of JOINTS) {
-    let dir = (held.has(j.keys[0]) ? 1 : 0) - (held.has(j.keys[1]) ? 1 : 0);
-    if (j.id === selected) dir += (held.has('arrowup') || held.has('arrowright') ? 1 : 0)
+    let dir = LIVE ? 0 : (held.has(j.keys[0]) ? 1 : 0) - (held.has(j.keys[1]) ? 1 : 0);
+    if (!LIVE && j.id === selected) dir += (held.has('arrowup') || held.has('arrowright') ? 1 : 0)
       - (held.has('arrowdown') || held.has('arrowleft') ? 1 : 0);
     const keySpeed = (j.grip ? 150 : 60) * (shift ? 0.25 : 1);       // deg/s while a key is held
     if (dir) {

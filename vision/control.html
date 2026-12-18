@@ -21,6 +21,7 @@ main{display:grid;grid-template-columns:1fr 380px;gap:16px;padding:16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:16px}
 #feeds .card{margin:0}
 .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:0 0 10px;display:flex;justify-content:space-between;gap:8px}
+iframe{width:100%;height:420px;border:0;border-radius:6px;display:block}h2 a{color:var(--acc);text-transform:none}
 img{width:100%;border-radius:6px;background:#000;display:block}
 table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px;font-variant-numeric:tabular-nums}
 td,th{text-align:left;padding:3px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -35,6 +36,7 @@ th{color:var(--dim);font-weight:500}.none{color:var(--dim);margin-top:8px}
 .joint{display:grid;grid-template-columns:72px 52px 1fr 54px;gap:8px;align-items:center;margin:5px 0;font-variant-numeric:tabular-nums}
 .bar{height:8px;background:var(--line);border-radius:4px;position:relative}
 .bar i{position:absolute;top:-3px;width:3px;height:14px;background:var(--ok);border-radius:2px}
+.su,.sub{display:none}.setup .su{display:inline-block}.setup p.su{display:block}.setup .sub{display:flex;gap:6px;margin:0 0 10px 72px}.sub button{padding:3px 8px;font-size:12px}.sub button.done{background:var(--ok);color:#06140c}.hint.warn{color:var(--warn)}
 kbd{font:12px ui-monospace,monospace;background:#262d34;border:1px solid #38414a;border-bottom-width:2px;border-radius:4px;padding:0 5px}
 kbd.on{background:var(--acc);border-color:var(--acc);color:#fff}
 .set{display:grid;grid-template-columns:1fr 90px;gap:6px 10px;align-items:center}
@@ -54,7 +56,10 @@ input{font:inherit;color:inherit;background:#0f1215;border:1px solid #38414a;bor
   <button id="stop" title="Stop all movement (Esc)">STOP</button>
 </header>
 <main>
-<section id="feeds"></section>
+<section id="feeds">
+  <div class="card"><h2>What the arm should look like <a href="hud/?live=1" target="_blank">open big</a></h2>
+    <iframe id="sim" src="hud/?live=1" title="3D view of the commanded pose"></iframe></div>
+</section>
 <aside>
   <div class="card"><h2>Status <span id="busy"></span></h2><dl class="status" id="status"></dl></div>
 
@@ -96,7 +101,12 @@ input{font:inherit;color:inherit;background:#0f1215;border:1px solid #38414a;bor
     <p class="hint">x forward, y left, z up, from the base. Same as the simulator.</p>
   </div>
 
-  <div class="card"><h2>Joints <span>hold keys to drive</span></h2><div id="joints"></div>
+  <div class="card" id="jcard"><h2>Joints <span>hold keys to drive</span></h2><div id="joints"></div>
+    <div class="row" style="margin-top:10px"><button id="su_start">Set limits by hand</button>
+      <button id="su_save" class="primary su">Save limits</button><button id="su_cancel" class="su">Cancel</button></div>
+    <p class="hint su warn">Limits and collision checks are OFF. Tap keys and stop before anything touches.<br>
+      <b>Flip</b> = key goes the wrong way. <b>Home</b> = this joint now matches the <a href="hud/" target="_blank" style="color:var(--acc)">Home picture</a>.
+      Then drive to each end and press <b>Min</b> (A S D F G H side) or <b>Max</b> (Q W E R T Y side).</p>
     <p class="hint">Shift = slow · <kbd>Space</kbd> open/close hand · <kbd>0</kbd> home · <kbd>Esc</kbd> STOP</p></div>
 
   <div class="card"><h2>Turret camera position <span id="c_note"></span></h2>
@@ -145,7 +155,6 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const KEYS={base:['q','a','left','right'],shoulder:['w','s','up','down'],elbow:['e','d','up','down'],
   wrist:['r','f','up','down'],roll:['t','g','↺','↻'],grip:['y','h','close','open']};
-const LIM={base:[-135,111],shoulder:[-35,73],elbow:[-62,90],wrist:[-90,90],roll:[-135,135],grip:[0,270]};
 let S={},made={},editing=null;
 
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',3000)}
@@ -181,7 +190,14 @@ $('photo').onclick=()=>post('api/photo');
 // joints panel
 $('joints').innerHTML=Object.keys(KEYS).map(j=>`<div class="joint"><span>${j}</span>
   <span><kbd id="k_${KEYS[j][0]}">${KEYS[j][0].toUpperCase()}</kbd><kbd id="k_${KEYS[j][1]}">${KEYS[j][1].toUpperCase()}</kbd></span>
-  <div class="bar"><i id="b_${j}"></i></div><span id="v_${j}">off</span></div>`).join('');
+  <div class="bar"><i id="b_${j}"></i></div><span id="v_${j}">off</span></div>
+  <div class="sub">${[['flip','Flip'],['home','Home'],['lo','Min here'],['hi','Max here']].map(([a,t])=>
+    `<button data-su="${a}" data-j="${j}">${t}</button>`).join('')}</div>`).join('');
+const setup=(what,joint)=>post('api/setup/'+what,{joint});
+document.querySelectorAll('[data-su]').forEach(b=>b.onclick=()=>{b.blur();setup(b.dataset.su,b.dataset.j)});
+$('su_start').onclick=()=>{if(confirm('Turn limits and collision checks OFF? The arm can hit itself. Moves will be slow.'))setup('start')};
+$('su_save').onclick=()=>setup('save');
+$('su_cancel').onclick=()=>setup('cancel');
 
 // keyboard driving: send held keys every 100 ms; the Pi stops if they stop coming
 const held=new Set();let shift=false;
@@ -193,7 +209,7 @@ addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT'||e.metaKey||e.ctrlKey||e.altKey)return;
   shift=e.shiftKey;const k=e.key.toLowerCase();
   if(k==='escape'){post('api/stop');return}
-  if(k===' '){e.preventDefault();const g=S.joints&&S.joints.grip;act('grip',[g!=null&&g>135?'open':'close']);return}
+  if(k===' '){e.preventDefault();const g=S.joints&&S.joints.grip;act('grip',[g!=null&&g>(S.limits.grip[0]+S.limits.grip[1])/2?'open':'close']);return}
   if(k==='0'){act('home');return}
   if(k==='p'){post('api/photo');return}
   if(keyJoint[k]&&!held.has(k)){held.add(k);$('k_'+k)?.classList.add('on');sendJog()}});
@@ -218,16 +234,20 @@ async function tick(){
       c.querySelector('h2 span').textContent=f.fps?f.fps+' fps':'';c.querySelector('.rows').innerHTML=rows(f.rows)}
     $('power').textContent=st.powered?'Power ON':'Power off';$('power').className=st.powered?'on':'';
     $('busy').innerHTML=st.busy?`<span class="busy">● ${esc(st.busy)}</span>`:'idle';
-    document.querySelectorAll('button.m').forEach(b=>b.disabled=!!st.busy||!st.powered);
+    document.querySelectorAll('button.m').forEach(b=>b.disabled=!!st.busy||!st.powered||!!st.setup);
     document.querySelectorAll('[data-a="find"]').forEach(b=>b.disabled=!!st.busy||!st.cams.turret);
+    $('jcard').classList.toggle('setup',!!st.setup);$('su_start').hidden=!!st.setup;
+    if(st.setup)document.querySelectorAll('[data-su="lo"],[data-su="hi"]').forEach(b=>{
+      const v=(st.setup[b.dataset.j]||{})[b.dataset.su];b.classList.toggle('done',v!=null);
+      b.textContent=(b.dataset.su==='lo'?'Min ':'Max ')+(v!=null?v.toFixed(0)+'°':'here')});
     const t=st.target;
     $('status').innerHTML=[['Power',st.powered?'on':'off'],['Palm switch',st['palm switch']],
       ['Target',t?`x ${t[0]}, y ${t[1]}, z ${t[2]} mm`:'none'],['Hand angle',st.hand!=null?st.hand+'°':'–'],
       ['Simulator',t?`#reach=${t.join(',')}`:'–'],
       ['Cameras',Object.entries(st.cams).filter(([,v])=>v).map(([k])=>k).join(', ')||'none']]
       .map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
-    for(const[j,v]of Object.entries(st.joints||{})){const[a,b]=LIM[j];
-      $('v_'+j).textContent=v==null?'off':v.toFixed(1)+'°';
+    for(const[j,v]of Object.entries(st.joints||{})){const[a,b]=st.limits[j];
+      $('v_'+j).textContent=v==null?'off':v.toFixed(1)+'°';$('v_'+j).title=`limits ${a.toFixed(0)}° to ${b.toFixed(0)}°`;
       $('b_'+j).style.left=v==null?'-99px':`calc(${Math.max(0,Math.min(100,(v-a)/(b-a)*100))}% - 1px)`}
     const c=st.camera;$('c_note').textContent=c.note;$('p_n').textContent=st.photos?st.photos+' saved':'';
     CP.forEach(([n])=>{const i=$('cp_'+n);if(i!==editing)i.value=c.params[n]});

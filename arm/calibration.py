@@ -136,6 +136,17 @@ class JointCal:
             out.append((s.channel, us))
         return out
 
+    def reach(self) -> tuple[float, float]:
+        """Angles every servo can get to, ignoring the limits."""
+        ends = [sorted((s.angle_for(s.min_us), s.angle_for(s.max_us))) for s in self.servos]
+        return max(e[0] for e in ends), min(e[1] for e in ends)
+
+    def rezero(self, now: float, deg: float, flip: bool = False):
+        """Call the pose now at angle `now` `deg` instead; flip reverses the direction. No pulse changes."""
+        for s in self.servos:
+            us, slope = s.pulse_for(now), s.us_per_deg * s.direction * (-1 if flip else 1)
+            s.points, s.trim_us = [(deg, us), (deg + 10.0, us + 10.0 * slope)], 0.0
+
     def clamp(self, deg: float) -> float:
         lo, hi = self.limits
         return min(max(deg, lo), hi)
