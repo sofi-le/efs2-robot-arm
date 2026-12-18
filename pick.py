@@ -48,10 +48,8 @@ def fruit_points(frame, dets, cam2arm, base_deg, centre_z):
 
 
 def go(arm, goal, limits):
-    """Move the arm joints to goal in an order that hits nothing."""
-    cur = {j: arm.angles[j] for j in pick.ARM_JOINTS}
-    for j in pick.safe_order(cur, goal, limits):
-        arm.move(j, goal[j])
+    """Move the arm joints to goal without hitting anything."""
+    pick.travel(arm, goal, limits)
 
 
 def wrist_centre(arm, wcam, detector, cfg, target, limits, view):
@@ -145,7 +143,7 @@ def main():
         plan = target = None
         for b in ([args.base] if args.image else pick.LOOK_BASES):
             if arm:
-                go(arm, dict(pick.LOOK_POSE, base=b), limits)
+                go(arm, pick.look_pose(b), limits)
                 time.sleep(0.5)                    # let the arm stop shaking
             frame = cam.read()
             dets = detector(frame.color, frame.depth_m, cfg)
@@ -204,8 +202,7 @@ def main():
         go(arm, approach[0], limits)
         arm.move("grip", arm.cal["grip"].limits[0])            # open
         for i, pose in enumerate(approach[1:], 1):
-            for j in pick.ARM_JOINTS:                          # small steps: joint by joint is fine
-                arm.move(j, pose[j])
+            arm.move_together(pose)
             if args.fake and i >= plan["i_target"]:
                 switch.is_pressed = True                       # pretend the palm touched it
             if switch.is_pressed:
@@ -215,14 +212,12 @@ def main():
             view.set(stage="missed, backing out")
             view.say("Missed: nothing touched the palm. Backing out.")
             for pose in reversed(approach[:i]):
-                for j in pick.ARM_JOINTS:
-                    arm.move(j, pose[j])
+                arm.move_together(pose)
             failed = True
             return
         view.set(stage="gripped, lifting", grip=deg)
         view.say(f"Gripped at {deg:g} deg. Lifting.")
-        for j in ("shoulder", "elbow", "wrist"):
-            arm.move(j, plan["lift"][j])
+        arm.move_together(plan["lift"])
         view.set(stage="holding")
         if not args.fake:
             input("Holding. Put something under it and press Enter to let go.")

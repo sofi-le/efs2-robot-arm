@@ -193,13 +193,7 @@ class Robot:
         self.view.say("STOP pressed")
 
     def go(self, goal):
-        cur = {j: self.arm.angles[j] for j in pick.ARM_JOINTS}
-        if any(v is None for v in cur.values()):
-            for j in pick.ARM_JOINTS:
-                self.arm.move(j, goal[j])
-            return
-        for j in pick.safe_order(cur, goal, self.limits):
-            self.arm.move(j, goal[j])
+        pick.travel(self.arm, goal, self.limits)
 
     def need(self, what):
         if what == "target" and not self.target:
@@ -233,7 +227,7 @@ class Robot:
 
     def a_look(self, base):
         self.arm.move("roll", 0.0)
-        self.go(dict(pick.LOOK_POSE, base=float(base)))
+        self.go(pick.look_pose(float(base)))
         self.view.say(f"Look pose, base {base:+.0f}.")
 
     def a_find(self):
@@ -283,8 +277,7 @@ class Robot:
         self.go(approach[0])
         i = 0
         for i, pose in enumerate(approach[1:], 1):
-            for j in pick.ARM_JOINTS:
-                self.arm.move(j, pose[j])
+            self.arm.move_together(pose)
             if self.fake and i >= self.plan["i_target"]:
                 self.switch.is_pressed = True
             if self.switch.is_pressed:
@@ -295,8 +288,7 @@ class Robot:
         if deg is None:
             self.view.say("Missed: the palm touched nothing. Backing out.")
             for pose in reversed(approach[:i]):
-                for j in pick.ARM_JOINTS:
-                    self.arm.move(j, pose[j])
+                self.arm.move_together(pose)
             raise RuntimeError("missed")
         self.view.say(f"Gripped at {deg:g} deg.")
 
@@ -312,8 +304,7 @@ class Robot:
 
     def a_lift(self):
         self.need("target")
-        for j in ("shoulder", "elbow", "wrist"):
-            self.arm.move(j, self.plan["lift"][j])
+        self.arm.move_together(self.plan["lift"])
         self.view.say("Lifted.")
 
     def a_basket(self):
@@ -425,10 +416,12 @@ class Robot:
     # ---- keyboard driving --------------------------------------------------
     def _jog_loop(self):
         dt = 0.04
+        told = None
         while True:
             time.sleep(dt)
             keys = self.jog_keys
             if not keys or not self.powered or self.busy or time.time() - self.jog_t > 0.35:
+                told = None
                 continue
             speed = self.settings["speed"] * (0.25 if self.jog_fine else 1.0)
             with self.motion:
@@ -439,11 +432,18 @@ class Robot:
                     step = d * speed * dt * (3 if jid == "grip" else 1)
                     want = self.cal[jid].clamp(cur + step)
                     if want == cur:
+                        if told != jid:
+                            self.view.say(f"{jid} is at its limit ({cur:.0f} deg)")
+                            told = jid
                         continue
                     pose = {j: self.arm.angles[j] or 0.0 for j in pick.ARM_JOINTS}
                     if jid in pose:
                         pose[jid] = want
                         if ik.hits_something(pose):
+                            if told != jid:
+                                self.view.say(f"{jid} blocked: the arm would hit the base, bench or "
+                                              "camera post. Raise the shoulder or press Home.")
+                                told = jid
                             continue
                     self.arm._send(jid, want)
 

@@ -12,6 +12,8 @@ LOOK_POSE = {"base": 0.0, "shoulder": 98.3, "elbow": -137.2, "wrist": -15.1}
 # The look pose still hides a strip straight ahead, 180-300 mm out, so look
 # again with the base turned.
 LOOK_BASES = (0.0, -30.0, 30.0)
+# LOOK_POSE is too low to turn, so the turned looks use a higher one.
+LOOK_TURNED = {"shoulder": 102.0, "elbow": -118.0, "wrist": -37.0}
 
 APPROACH_MM = 80.0      # start up to this far back along the hand
 MIN_APPROACH_MM = 40.0  # at least this much straight run-in
@@ -19,6 +21,10 @@ PUSH_PAST_MM = 25.0     # keep pushing past the centre until the palm switch tri
 LIFT_MM = 80.0
 STEP_MM = 10.0
 ARM_JOINTS = ("base", "shoulder", "elbow", "wrist")
+
+
+def look_pose(base: float) -> dict[str, float]:
+    return dict(LOOK_POSE) if base == 0 else dict(LOOK_TURNED, base=float(base))
 
 
 def _along(p, d, s):
@@ -43,7 +49,8 @@ def plan_grasp(x: float, y: float, z: float, limits=None, pitch=None) -> dict:
     target = (x, y, z)
     lift = (x, y, z + LIFT_MM)
     offsets = [-APPROACH_MM + i * STEP_MM for i in range(int((APPROACH_MM + PUSH_PAST_MM) / STEP_MM) + 1)]
-    order = ([pitch] if pitch is not None else []) + [q for q in ik.PITCHES if q != pitch]
+    order = ([pitch] if pitch is not None else []) + sorted(
+        (q for q in ik.PITCHES if q != pitch), key=lambda q: abs(q - pitch) if pitch is not None else 0)
     for p in order:
         d = hand_dir(x, y, p)
         sol = {}
@@ -73,6 +80,24 @@ def plan_grasp(x: float, y: float, z: float, limits=None, pitch=None) -> dict:
 
 def _safe(pose, limits) -> bool:
     return ik.within({j: pose[j] for j in ARM_JOINTS}, limits) and not ik.hits_something(pose)
+
+
+def straight_ok(cur: dict, goal: dict, limits, step_deg: float = 2.0) -> bool:
+    """True if moving all the joints together from cur to goal hits nothing."""
+    n = max(1, math.ceil(max(abs(goal[j] - cur[j]) for j in ARM_JOINTS) / step_deg))
+    return all(_safe({j: cur[j] + (goal[j] - cur[j]) * i / n for j in ARM_JOINTS}, limits)
+               for i in range(1, n + 1))
+
+
+def travel(arm, goal: dict, limits):
+    """Move the arm to goal: all joints together if that's clear, else one at a time."""
+    goal = {j: goal[j] for j in ARM_JOINTS}
+    cur = {j: arm.angles[j] for j in ARM_JOINTS}
+    if any(a is None for a in cur.values()) or straight_ok(cur, goal, limits):
+        arm.move_together(goal)
+        return
+    for j in safe_order(cur, goal, limits):
+        arm.move(j, goal[j])
 
 
 def safe_order(cur: dict, goal: dict, limits=None, step_deg: float = 5.0) -> list[str]:

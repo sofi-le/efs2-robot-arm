@@ -48,6 +48,23 @@ class Arm:
             self._send(jid, cur + (deg - cur) * i / n, check_limits)
             self.sleep(self.step_delay_s)
 
+    def move_together(self, goal: dict[str, float]):
+        """Move several joints at once so they all arrive at the same time."""
+        for j, deg in goal.items():
+            self.cal[j].pulses_for(deg)                     # check before moving
+        cur = {j: self.angles[j] for j in goal}
+        if any(a is None for a in cur.values()):
+            for j, deg in goal.items():
+                self.move(j, deg)
+            return
+        n = max(1, int(max(abs(goal[j] - cur[j]) for j in goal) / self.step_deg))
+        for i in range(1, n + 1):
+            self._check()
+            for j in goal:
+                if goal[j] != cur[j]:
+                    self._send(j, cur[j] + (goal[j] - cur[j]) * i / n)
+            self.sleep(self.step_delay_s)
+
     def grab(self, switch, step_deg: float = 1.0, extra_deg: float = 5.0,
              step_delay_s: float = 0.03) -> float | None:
         """Close until the palm switch is pressed, then squeeze a bit more.

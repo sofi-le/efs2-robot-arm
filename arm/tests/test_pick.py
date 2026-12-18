@@ -3,6 +3,9 @@
 import unittest
 
 from arm import ik, pick, wristcam
+from arm.calibration import default_calibration
+from arm.motion import Arm
+from arm.pwm import FakeDriver
 
 
 class Pick(unittest.TestCase):
@@ -13,6 +16,30 @@ class Pick(unittest.TestCase):
     def test_home_to_look_has_a_safe_order(self):
         home = {j: ik.HOME_POSE[j] for j in pick.ARM_JOINTS}
         self.assertEqual(sorted(pick.safe_order(home, pick.LOOK_POSE)), ["elbow", "shoulder", "wrist"])
+
+    def test_every_look_can_be_reached_and_turned_to(self):
+        poses = [{j: ik.HOME_POSE[j] for j in pick.ARM_JOINTS}] + [pick.look_pose(b) for b in pick.LOOK_BASES]
+        for a in poses:
+            for b in poses:
+                if a != b and not pick.straight_ok(a, b, ik.default_limits()):
+                    pick.safe_order(a, b)
+
+    def test_grasp_keeps_the_hand_angle_close_to_the_one_asked_for(self):
+        got = pick.plan_grasp(342, -22, 85, pitch=-30)["pitch"]
+        self.assertEqual(got, -30)
+
+    def test_joints_move_together(self):
+        arm = Arm(FakeDriver(), default_calibration(), sleep=lambda s: None)
+        for j in pick.ARM_JOINTS:
+            arm.home(j)
+        seen = []
+        arm.sleep = lambda s: seen.append(dict(arm.angles))
+        goal = dict(ik.HOME_POSE, base=20.0, shoulder=ik.HUD_A1 + 10)
+        arm.move_together({j: goal[j] for j in pick.ARM_JOINTS})
+        mid = seen[len(seen) // 2 - 1]
+        self.assertAlmostEqual(mid["base"], 10.0)
+        self.assertAlmostEqual(mid["shoulder"], ik.HUD_A1 + 5)
+        self.assertAlmostEqual(arm.angles["base"], 20.0)
 
     def test_approach_ends_on_the_fruit_along_the_hand(self):
         target = (300.0, 60.0, -59.0)
