@@ -17,7 +17,7 @@ Software: Sofi Le
 
 CAD Deliverable Link: https://docs.google.com/document/d/1CShubic_xNZIEpUX7pBzYOw1_viF6BvSosdcl_FuFX4/edit?tab=t.j5ixubc8g0ft
 
-Hardware Deliverable Link:
+Hardware Deliverable Link: https://docs.google.com/document/d/1CShubic_xNZIEpUX7pBzYOw1_viF6BvSosdcl_FuFX4/edit?tab=t.vewnt6aswbro
 
-Software Deliverable Link:
+Software Deliverable Link: https://docs.google.com/document/d/1CShubic_xNZIEpUX7pBzYOw1_viF6BvSosdcl_FuFX4/edit?tab=t.rtjc56kavyg7
 
