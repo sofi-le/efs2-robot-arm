@@ -29,6 +29,18 @@ RELAY_ACTIVE_HIGH = True
 # Palm switch to GND, internal pull-up: pressed = low.
 SWITCH_PIN = 27
 
+# Poses that are easy to check with a phone level or a square: (deg, what it looks like)
+CAL_POSES = {
+    "base": [(0, "arm pointing straight ahead"), (45, "arm turned 45 deg to the left")],
+    "shoulder": [(90, "upper arm straight up"), (45, "upper arm 45 deg up from level")],
+    "elbow": [(-90, "forearm and upper arm make a square corner, forearm folded down"),
+              (-45, "forearm bent 45 deg down from in line with the upper arm")],
+    "wrist": [(0, "hand in line with the forearm"), (45, "hand bent 45 deg up from the forearm")],
+    "roll": [(0, "finger C straight down"), (90, "hand rolled a quarter turn")],
+}
+# Where to fit the horns of a two-servo joint, with both servos centred
+HORN_POSE = {"shoulder": "upper arm 45 deg up from level", "elbow": "square corner, forearm folded down"}
+
 HOME_HINT = {
     "base": "arm pointing straight forward along the base plate's long axis",
     "shoulder": "upper arm level (shoulder bearing to elbow bearing horizontal)",

@@ -152,7 +152,7 @@ class Motion(unittest.TestCase):
 
 
 class CalibratorRun(unittest.TestCase):
-    def run_tool(self, keys, cal=None, power=None, drv=None):
+    def run_tool(self, keys, cal=None, power=None, drv=None, strict=False):
         import calibrate
         calibrate.Arm = lambda drv, cal: Arm(drv, cal, sleep=lambda s: None)
         drv = drv or FakeDriver()
@@ -161,88 +161,80 @@ class CalibratorRun(unittest.TestCase):
             with redirect_stdout(io.StringIO()) as out:
                 calibrate.Calibrator(cal or zero_centred(), drv, iter(keys), path=p,
                                      power=power).menu()
+            if strict and not p.exists():
+                raise FileNotFoundError(p)
             saved = Calibration.load(p)
         return saved, drv, out.getvalue()
 
-    SHOULDER = ("2\n"
-                "\n"
-                "\n"
-                "\n"
-                "\n"
-                "ddd\n"
-                "45\n"
-                "aa\n"
-                "n\n"
-                "\n"
-                "aa\n"
-                "\n"
+    SHOULDER = ("2\n" "y\n" "\n" "\n" "\n"
+                "aaa\n" "aa\n" "n\n"
+                "\n" "dd\n" "\n"
                 "\n")
 
-    def test_shoulder_professor_method(self):
-        keys = (self.SHOULDER
-                + "\n"
-                + "n\n"
-                + "A" * 8 + "\n"
-                + "D" * 24 + "\n"
-                + "q\n" "\n")
+    def test_shoulder_one_servo_at_a_time(self):
+        keys = self.SHOULDER + "\n" "n\n" + "A" * 17 + "\n" + "D" * 17 + "\n" "q\n" "\n"
         cal, drv, out = self.run_tool(keys)
         sh = cal["shoulder"]
         self.assertTrue(sh.calibrated, out)
-        self.assertEqual(sh.servos[0].points, [(0, 1530), (45, 1980)])
-        self.assertEqual(sh.servos[1].points, [(0, 1480), (45, 1000)])
-        self.assertEqual((sh.servos[0].direction, sh.servos[1].direction), (1, -1))
-        self.assertEqual(sh.limits, (-37, 77))
+        self.assertEqual(sh.servos[0].points, [(45, 1980), (90, 2470)])
+        self.assertEqual(sh.servos[1].points, [(45, 1000), (90, 520)])
+        self.assertEqual(sh.limits, (8, 87))
         self.assertIn((0, 1500), drv.log)
         self.assertIn((12, 1500), drv.log)
-        self.assertAlmostEqual(drv.pulses[0], 1530)
-        self.assertAlmostEqual(drv.pulses[12], 1480)
+        for ch, us in sh.pulses_for(ik.HOME_POSE["shoulder"]):
+            self.assertAlmostEqual(drv.pulses[ch], us)
 
     def test_buzzing_pair_gets_trimmed(self):
-        keys = (self.SHOULDER
-                + "n\n"
-                + "cc\n"
-                + "\n"
-                + "q\n" "\n")
-        cal, _, out = self.run_tool(keys)
+        cal, _, out = self.run_tool(self.SHOULDER + "n\n" "cc\n" "\n" "q\n" "\n")
         f = cal["shoulder"].servos[1]
         self.assertEqual(f.trim_us, 10, out)
-        self.assertAlmostEqual(f.pulse_for(0), 1490)
+        self.assertAlmostEqual(f.pulse_for(90), 530)
 
-    def test_out_of_limits_second_angle_refused(self):
-        keys = ("2\n" "n\n" "\n"
-                "\n" "100\n" "45\n" "\n" "n\n"
-                "\n" "\n" "\n" "\n" "\n" "\n" "q\n" "\n")
-        cal, _, out = self.run_tool(keys)
+    def test_limits_are_cut_to_what_the_servos_reach(self):
+        start = zero_centred()
+        start["shoulder"].limits = (-3, 105)
+        cal, _, out = self.run_tool(self.SHOULDER + "\n" "\n" "q\n" "\n", cal=start)
+        self.assertIn("limits cut", out)
+        self.assertLess(cal["shoulder"].limits[1], 93)
+
+    def test_out_of_limits_extra_angle_refused(self):
+        _, _, out = self.run_tool("1\n" "\n" "\n" "y\n" "170\n" "n\n" "\n" "q\n" "\n")
         self.assertIn("outside this joint's limits", out)
-        self.assertEqual([d for d, _ in cal["shoulder"].servos[0].points], [0, 45])
 
-    def test_keeps_hud_limits_by_default(self):
-        keys = "1\n" "\n" "45\n" "\n" "n\n" "\n" "q\n" "\n"
-        cal, _, out = self.run_tool(keys)
+    def test_bad_measurement_is_caught(self):
+        keys = "1\n" "\n" + "D" * 5 + "\n" "n\n" "n\n" "q\n"
+        with self.assertRaises(FileNotFoundError):
+            self.run_tool(keys, strict=True)
+
+    def test_keeps_limits_by_default(self):
+        cal, _, out = self.run_tool("1\n" "\n" "\n" "n\n" "\n" "q\n" "\n")
         self.assertTrue(cal["base"].calibrated, out)
         self.assertEqual(cal["base"].limits, (-135, 111))
 
-    def test_power_off_for_plug_changes_and_shoulder_rehold(self):
+    def test_old_calibration_is_not_used_unless_asked(self):
+        cal = zero_centred()
+        cal.mark_calibrated("shoulder")
+        _, drv, out = self.run_tool("1\n" "\n" "\n" "\n" "n\n" "\n" "q\n" "\n", cal=cal)
+        self.assertIn("OLD calibration", out)
+        self.assertNotIn(0, [ch for ch, us in drv.log if us is not None])
+
+    def test_elbow_after_shoulder(self):
         cal = zero_centred()
         cal.mark_calibrated("shoulder")
         power = FakePower()
-        keys = ("3\n"
-                "\n"
-                "n\n"
-                "\n" "\n"
-                "\n" "-45\n" "\n" "n\n"
-                "\n" "\n"
-                "\n" "\n"
-                "\n" "\n"
-                "\n"
-                "\n"
+        keys = ("3\n" "y\n" "n\n"
+                "\n" "y\n" "\n" "\n" "n\n"
+                "\n" "y\n" "\n" "\n"
+                "\n" "y\n" "\n" "\n"
                 "q\n" "\n")
         saved, drv, out = self.run_tool(keys, cal=cal, power=power)
         self.assertTrue(saved["elbow"].calibrated, out)
+        self.assertEqual([d for d, _ in saved["elbow"].servos[0].points], [-90, -45])
         self.assertEqual(power.log.count(False), 3)
         self.assertTrue(power.is_on)
-        self.assertAlmostEqual(drv.pulses[0], cal["shoulder"].servos[0].pulse_for(ik.HOME_POSE["shoulder"]))
-        self.assertAlmostEqual(drv.pulses[1], 1500)
+        for j in ("shoulder", "elbow"):
+            for ch, us in saved[j].pulses_for(ik.HOME_POSE[j]):
+                self.assertAlmostEqual(drv.pulses[ch], us)
 
 
 PROF_YAML = """

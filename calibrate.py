@@ -11,7 +11,7 @@ import argparse
 import sys
 from contextlib import contextmanager
 
-from arm import config
+from arm import config, ik
 from arm.calibration import (DEFAULT_PATH, Calibration, CalibrationError, JointCal,
                              LimitError, ServoCal, from_servos_yaml)
 from arm.motion import Arm
@@ -69,6 +69,7 @@ class Calibrator:
                  power=None):
         self.cal = cal
         self.driver = driver
+        self.done: set[str] = set()     # joints calibrated in this run
         self.power = power              # relays.( None = no software power control)
         self.arm = Arm(driver, cal)
         self.keys = keys
@@ -158,6 +159,7 @@ class Calibrator:
             if not servo.min_us <= us <= servo.max_us:
                 raise LimitError(f"{us:.0f} us is outside {servo.min_us:.0f}..{servo.max_us:.0f}")
             self.driver.set_us(channel, us)
+        start_us = min(max(start_us, servo.min_us), servo.max_us)
         return self.jog(title, round(start_us), (5, 10, 50), "us", apply,
                         lambda: self.driver.release(channel))
 
@@ -192,12 +194,12 @@ class Calibrator:
             self.out(f"This joint has {len(servos)} servos (channels {chans}). Each is "
                      f"calibrated on its own, with the other unplugged.")
             if self.confirm("Fit the horns first? Both servos go to 1500 us (centre) so the "
-                            "horns can go on at the same angle. Do this on a new build.", True):
+                            "horns can go on at the same angle. Only if the horns are off or slipping.", False):
                 self.wait_enter("Take the horns off both servos.")
                 for s in servos:
                     self.driver.set_us(s.channel, config.SERVO_MID_US)
                 self.wait_enter(f"Both servos are at 1500 us. Fit each horn on the tooth that "
-                                f"puts the link closest to home ({config.HOME_HINT[jid]}), "
+                                f"puts the link closest to: {config.HORN_POSE[jid]}, "
                                 f"the same on both sides, and screw them in.")
                 for s in servos:
                     self.driver.release(s.channel)
@@ -217,8 +219,7 @@ class Calibrator:
                 for deg in angles:
                     what = ("Open the fingers fully." if grip and deg == 0 else
                             "Close the fingers fully." if grip else
-                            f"Move to {deg:g} deg from home"
-                            + (f": {config.HOME_HINT[jid]}." if deg == 0 else "."))
+                            self.pose(jid, deg))
                     us = self.jog_pulse(f"Channel {s.channel} alone. {what}", s.channel,
                                         s.pulse_for(deg), s)
                     points.append((deg, us))
@@ -229,29 +230,34 @@ class Calibrator:
                 self.out(f"  That doesn't work: {e}. Starting this joint again is best.")
                 raise Abort(str(e)) from None
             self.out(f"  channel {s.channel}: {self.summary(ns)}")
+            if not grip and not 0.8 < ns.us_per_deg / s.us_per_deg < 1.25:
+                self.out(f"  WARNING: expected about {s.us_per_deg:.1f} us/deg. One of the two angles "
+                         f"was probably off.")
+                if not self.confirm("Keep it anyway?", False):
+                    raise Abort("angles didn't add up")
             self.driver.release(s.channel)
             new_servos.append(ns)
 
         trial = JointCal(jid, new_servos, joint.limits)
         last_deg = angles[-1]                     # where the joint was left
 
-        # 2. paired joints: all plugged in, holding home together. Quiet?
+        # 2. paired joints: all plugged in, holding the first pose together. Quiet?
         if paired:
             self.swap_plugs(jid, plug=[s.channel for s in servos], unplug=[])
-            for ch, us in trial.pulses_for(0, check_limits=False):
+            last_deg = first = config.CAL_POSES[jid][0][0]
+            for ch, us in trial.pulses_for(first, check_limits=False):
                 self.driver.set_us(ch, us)
-            last_deg = 0.0
-            if not self.confirm("All servos are holding home together. Is it quiet (no "
+            if not self.confirm("Both servos are holding together. Is it quiet (no "
                                 "buzzing, servos not getting warm)?", True):
                 for f in new_servos[1:]:
-                    home = f.pulse_for(0)
+                    home = f.pulse_for(first)
                     us = self.jog_pulse(f"Nudge channel {f.channel} in small steps (z/c) until "
                                         f"the buzzing stops.", f.channel, home, f)
                     f.trim_us = us - home
                     self.out(f"  channel {f.channel}: trim {f.trim_us:+.0f} us")
 
         # 3. limits (default: the HUD's)
-        if not grip and not self.confirm("Keep the HUD limits "
+        if not grip and not self.confirm("Keep the limits "
                                          f"{joint.limits[0]:g}..{joint.limits[1]:g} deg? "
                                          "(n = measure your own)", True):
             self.out(f"Limits are recorded {LIMIT_MARGIN} deg inside where you stop, as in "
@@ -262,12 +268,17 @@ class Calibrator:
             last_deg = hi
             lo, hi = sorted((lo, hi))
             lo, hi = lo + LIMIT_MARGIN, hi - LIMIT_MARGIN
-            if lo >= 0 or hi <= 0:
+            if not lo <= ik.HOME_POSE[jid] <= hi:
                 self.out("  Home has to sit between the limits; keeping the old ones.")
             else:
                 trial.limits = (lo, hi)
 
         # 4. check and save
+        (lo, hi), (rlo, rhi) = trial.limits, trial.reach()
+        if rlo > lo or rhi < hi:
+            trial.limits = (max(lo, rlo), min(hi, rhi))
+            self.out("  The servos can't reach the whole range: limits cut to "
+                     f"{trial.limits[0]:.0f}..{trial.limits[1]:.0f} deg.")
         try:
             trial.validate()
         except CalibrationError as e:
@@ -275,16 +286,17 @@ class Calibrator:
             raise Abort(str(e)) from None
         self.cal.joints[jid] = trial
         self.cal.mark_calibrated(jid)
+        self.done.add(jid)
         self.cal.save(self.path)
         self.out(f"\nSaved {spec['name']} to {self.path} "
                  f"(limits {trial.limits[0]:g}..{trial.limits[1]:g} deg).")
         self.out(f"Moving {spec['name']} back to home; it stays there while you do the "
                  f"next joint.")
         self.arm.angles[jid] = last_deg
-        self.arm.move(jid, trial.clamp(0.0), check_limits=False)
+        self.arm.move(jid, trial.clamp(ik.HOME_POSE[jid]), check_limits=False)
 
     def measure_first(self, jid, joint, s: ServoCal, grip: bool) -> list[tuple[float, float]]:
-        """The joint's first servo: home, then angles the user chooses."""
+        """The joint's first servo: two easy poses, then any the user adds."""
         points = []
         if grip:
             us = self.jog_pulse("Open the fingers fully (just before the spool slackens).",
@@ -295,14 +307,12 @@ class Calibrator:
                                 s.channel, s.pulse_for(closed), s)
             points.append((closed, us))
             return points
-        us = self.jog_pulse(f"Move to HOME (0 deg): {config.HOME_HINT[jid]}.",
-                            s.channel, s.pulse_for(0), s)
-        points.append((0.0, us))
+        for deg, _ in config.CAL_POSES[jid]:
+            points.append((deg, self.jog_pulse(f"Channel {s.channel}. {self.pose(jid, deg)}",
+                                               s.channel, s.pulse_for(deg), s)))
         lo, hi = joint.limits
-        suggest = 45.0 if hi >= 45 else (-45.0 if lo <= -45 else hi / 2)
-        while True:
-            ref = self.number("Second angle you can measure (45 is safe for every joint)",
-                              suggest)
+        while self.confirm("Record another angle (only if this servo seems non-linear)?"):
+            ref = self.number("Which angle (deg)?", (lo + hi) / 2)
             if any(abs(ref - d) < 10 for d, _ in points):
                 self.out("  Pick an angle at least 10 deg from the ones already recorded.")
                 continue
@@ -310,12 +320,13 @@ class Calibrator:
                 self.out(f"  That's outside this joint's limits ({lo:g}..{hi:g}). "
                          f"Pick one inside them.")
                 continue
-            us = self.jog_pulse(f"Move to {ref:g} deg from home.", s.channel,
-                                s.pulse_for(ref), s)
-            points.append((ref, us))
-            if not self.confirm("Record another angle (only if this servo seems non-linear)?"):
-                return points
-            suggest = -ref
+            points.append((ref, self.jog_pulse(self.pose(jid, ref), s.channel, s.pulse_for(ref), s)))
+        return points
+
+    @staticmethod
+    def pose(jid: str, deg: float) -> str:
+        what = dict(config.CAL_POSES[jid]).get(deg)
+        return f"Move to {deg:g} deg" + (f": {what}." if what else ".")
 
     def swap_plugs(self, jid: str, plug: list[int], unplug: list[int]):
         """Power off, let the user change which servos are plugged in, power on."""
@@ -338,13 +349,14 @@ class Calibrator:
     def hold_others(self, jid: str):
         """Hold the other calibrated joints at home; uncalibrated ones stay limp."""
         others = [j["id"] for j in config.JOINTS
-                  if j["id"] != jid and self.cal[j["id"]].calibrated]
+                  if j["id"] != jid and self.cal[j["id"]].calibrated
+                  and (j["id"] in self.done or not self.done)]
         loose = [o for o in others if self.arm.angles[o] is None]
         if not loose:
             return
-        names = ", ".join(loose)
-        if self.confirm(f"Hold the calibrated joints ({names}) at home while you work? "
-                        f"They move there now, so keep clear.", True):
+        names, old = ", ".join(loose), not self.done
+        if self.confirm(f"Hold {names} at home while you work? They move there now, so keep clear."
+                        + (" This uses the OLD calibration: say no after rewiring." if old else ""), not old):
             for o in loose:                       # base first, out along the arm
                 self.arm.home(o)
         else:
@@ -367,7 +379,7 @@ class Calibrator:
         def describe(deg):
             return "  ".join(f"ch{ch}={us:.0f}us" for ch, us in joint.pulses_for(deg))
         self.jog(f"Testing {jid}: the joint should match the angle shown. Enter to finish.",
-                 0.0, (0.25, 1, 5), "deg", apply, lambda: self.arm.release(jid), describe)
+                 joint.clamp(ik.HOME_POSE[jid]), (0.25, 1, 5), "deg", apply, lambda: self.arm.release(jid), describe)
         self.arm.home(jid)                        # leave it holding home, not limp
 
     def menu(self):
