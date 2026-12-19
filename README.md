@@ -13,7 +13,7 @@ Hardware: Stephanie Reed, Caleigh Weig, Sofia DiMascio, Ainsley Bridge, Alexande
 Software: Sofi Le\
 
 
-CAD Deliverable Link:\
+CAD Deliverable Link: https://docs.google.com/document/d/1CShubic_xNZIEpUX7pBzYOw1_viF6BvSosdcl_FuFX4/edit?tab=t.j5ixubc8g0ft
 
 Hardware Deliverable Link:\
 
