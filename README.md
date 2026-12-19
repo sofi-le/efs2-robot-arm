@@ -2,7 +2,8 @@
 
 The goal of this robot was to make an arm that could pick up fruits or vegetables, specifically an apple or a pepper. The smart arm can find and identify the produce it is picking, with it being able to reach for it, grip it, and place it in a bin. After assembly, the arm should look like this:\
 
-[insert picture]\
+<img width="1206" height="1618" alt="IMG_0270" src="https://github.com/user-attachments/assets/40f8d3da-ea2b-4174-8b5b-edddfef7a2aa" />
+
 
 For the project, we split into three teams: CAD, hardware, and software, however due to the nature of this project, many group members assisted in responsibilities from other teams. We all learned more about the GitHub platform, specifically how to use it to curate a final deliverable. The team members on each division are as follows:\
 
