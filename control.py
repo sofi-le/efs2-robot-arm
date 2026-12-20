@@ -109,7 +109,7 @@ class SimWristCam:
 
 class DemoTurret:
     def read(self):
-        from detect_peppers import demo_frame
+        from detect_fruit import demo_frame
         time.sleep(0.25)
         return demo_frame()
 

@@ -19,7 +19,7 @@ class Boxes:
 class FakeModel:
     def __init__(self, xyxy, conf, cls, masks=None, names=None):
         self.res = SimpleNamespace(boxes=Boxes(xyxy, conf, cls),
-                                   names=names or {0: "pepper", 1: "leaf"},
+                                   names=names or {0: "orange", 1: "leaf"},
                                    masks=SimpleNamespace(xy=masks) if masks else None)
         self.calls = []
 
@@ -39,12 +39,12 @@ class Yolo(unittest.TestCase):
         self.assertEqual([d.score for d in dets], [0.9, 0.6])
         self.assertEqual(dets[1].center_px, (150, 160))
         self.assertEqual(dets[1].bbox, (100, 100, 100, 120))
-        self.assertEqual(dets[0].color, "pepper")
+        self.assertEqual(dets[0].color, "orange")
 
     def test_class_filter(self):
         m = FakeModel([[0, 0, 50, 50], [100, 100, 150, 150]], [0.9, 0.9], [0, 1])
-        self.assertEqual([d.color for d in YoloDetector(m, classes=["pepper"]).detect(IMG)],
-                         ["pepper"])
+        self.assertEqual([d.color for d in YoloDetector(m, classes=["orange"]).detect(IMG)],
+                         ["orange"])
 
     def test_depth_from_middle_of_box(self):
         depth = np.full(IMG.shape[:2], 1.2, np.float32)
@@ -61,7 +61,7 @@ class Yolo(unittest.TestCase):
 
     def test_unknown_class_name_is_an_error(self):
         m = FakeModel([[0, 0, 50, 50]], [0.9], [0])
-        m.names = {0: "pepper", 1: "leaf"}
+        m.names = {0: "orange", 1: "leaf"}
         with self.assertRaises(ValueError):
             YoloDetector(m, classes=["orang"])
         YoloDetector(m, classes=["leaf"])

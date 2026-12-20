@@ -13,9 +13,9 @@ from vision.geometry import (CameraToArm, base_angle_to, deproject, look_at, pro
                              turret_mount)
 
 
-def scene(peppers, size=(480, 640), bg=(40, 100, 40)):
+def scene(fruits, size=(480, 640), bg=(40, 100, 40)):
     img = np.full((*size, 3), bg, np.uint8)
-    for center, axes, bgr in peppers:
+    for center, axes, bgr in fruits:
         cv2.ellipse(img, center, axes, 0, 0, 360, bgr, -1)
     return img
 
@@ -38,11 +38,11 @@ class Detect(unittest.TestCase):
         cv2.rectangle(img, (300, 50), (310, 400), RED, -1)
         self.assertEqual(det.detect(img), [])
 
-    def test_leaves_are_not_peppers(self):
+    def test_leaves_are_not_fruit(self):
         img = scene([((200, 200), (60, 25), (30, 140, 50))])
         self.assertEqual(det.detect(img), [])
 
-    def test_depth_is_median_inside_pepper(self):
+    def test_depth_is_median_inside_fruit(self):
         img = scene([((200, 200), (50, 60), RED)])
         depth = np.full(img.shape[:2], 0.9, np.float32)
         depth[150:250, 160:240] = 0.5
@@ -119,7 +119,7 @@ class TurretCamera(unittest.TestCase):
 
 class Aim(unittest.TestCase):
     def test_aim_deg(self):
-        from detect_peppers import aim_deg
+        from detect_fruit import aim_deg
         intr = Intrinsics(640, 480, 320, 320, 320, 240)
         self.assertEqual(aim_deg(320, 240, intr), (0.0, 0.0))
         r, dn = aim_deg(640, 0, intr)

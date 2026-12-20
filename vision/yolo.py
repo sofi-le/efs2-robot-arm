@@ -1,7 +1,7 @@
-"""Pepper detection with a trained YOLO model (Ultralytics).
+"""Fruit detection with a trained YOLO model (Ultralytics).
 
-    python3 detect_peppers.py --image photo.jpg --yolo peppers.pt
-    yolo export model=peppers.pt format=ncnn      ->  peppers_ncnn_model/
+    python3 detect_fruit.py --image photo.jpg --yolo fruit.pt
+    yolo export model=fruit.pt format=ncnn      ->  fruit_ncnn_model/
 """
 from __future__ import annotations
 

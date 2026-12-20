@@ -1,6 +1,6 @@
 # efs2-robot-arm
 
-The goal of this robot was to make an arm that could pick up fruits or vegetables, specifically an apple or a pepper. The smart arm can find and identify the produce it is picking, with it being able to reach for it, grip it, and place it in a bin. After assembly, the arm should look like this:
+The goal of this robot was to make an arm that could pick up fruits or vegetables, specifically an apple or an orange. The smart arm can find and identify the produce it is picking, with it being able to reach for it, grip it, and place it in a bin. After assembly, the arm should look like this:
 
 <img width="1206" height="1618" alt="IMG_0270" src="https://github.com/user-attachments/assets/40f8d3da-ea2b-4174-8b5b-edddfef7a2aa" />
 

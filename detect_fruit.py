@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Find peppers and print where they are in the arm's coordinates.
+"""Find fruit and print where they are in the arm's coordinates.
 
-    python3 detect_peppers.py --image photo.png                  # colour only: pixels
-    python3 detect_peppers.py --image c.png --depth d.npy        # + distance and 3D position
-    python3 detect_peppers.py --image photo.png --show-mask      # see what each colour catches
-    python3 detect_peppers.py --realsense                        # live D455, one frame
-    python3 detect_peppers.py --realsense --live                 # live window, q to quit
-    python3 detect_peppers.py --realsense --save frames/         # save colour+depth for testing
-    python3 detect_peppers.py --demo                             # made-up test scene
-    python3 detect_peppers.py --wrist --live                     # wrist Pi camera (no depth)
-    python3 detect_peppers.py --webcam 0 --live                  # laptop/USB camera (no depth)
-    python3 detect_peppers.py --realsense --base 30              # base turned to 30 deg
-    python3 detect_peppers.py --image photo.png --yolo peppers.pt   # trained YOLO model
-    python3 detect_peppers.py --realsense --oranges              # stock YOLO, oranges + apples
-    python3 detect_peppers.py --image p.jpg --yolo yolo11n.pt --classes orange,banana
+    python3 detect_fruit.py --image photo.png                  # colour only: pixels
+    python3 detect_fruit.py --image c.png --depth d.npy        # + distance and 3D position
+    python3 detect_fruit.py --image photo.png --show-mask      # see what each colour catches
+    python3 detect_fruit.py --realsense                        # live D455, one frame
+    python3 detect_fruit.py --realsense --live                 # live window, q to quit
+    python3 detect_fruit.py --realsense --save frames/         # save colour+depth for testing
+    python3 detect_fruit.py --demo                             # made-up test scene
+    python3 detect_fruit.py --wrist --live                     # wrist Pi camera (no depth)
+    python3 detect_fruit.py --webcam 0 --live                  # laptop/USB camera (no depth)
+    python3 detect_fruit.py --realsense --base 30              # base turned to 30 deg
+    python3 detect_fruit.py --image photo.png --yolo fruit.pt     # trained YOLO model
+    python3 detect_fruit.py --realsense --oranges              # stock YOLO, oranges + apples
+    python3 detect_fruit.py --image p.jpg --yolo yolo11n.pt --classes orange,banana
 """
 import argparse
 import json
@@ -29,7 +29,7 @@ from vision.geometry import CameraToArm, base_angle_to, deproject
 
 
 def demo_frame() -> Frame:
-    """A fake scene: dark-green leaves, a red, a yellow and a green pepper, flat depth."""
+    """A fake scene: dark-green leaves, a red, a yellow and a green fruit, flat depth."""
     h, w = 720, 1280
     img = np.full((h, w, 3), (40, 90, 40), np.uint8)
     rng = np.random.default_rng(0)
@@ -40,7 +40,7 @@ def demo_frame() -> Frame:
     cv2.ellipse(img, (850, 300), (60, 75), -15, 0, 360, (40, 210, 230), -1)     # yellow
     cv2.ellipse(img, (1050, 520), (55, 70), 0, 0, 360, (40, 160, 60), -1)       # green
     depth = np.full((h, w), 0.80, np.float32)
-    depth[300:470, 330:470] = 0.55            # red pepper is closer
+    depth[300:470, 330:470] = 0.55            # red fruit is closer
     return Frame(img, depth, Intrinsics.d455_default(w, h))
 
 
@@ -73,7 +73,7 @@ def run_once(frame: Frame, cfg, cam2arm, out_path, show_mask, detector, base_deg
     dets = detector(frame.color, frame.depth_m, cfg)
     rows, labels = describe(frame, dets, cam2arm, base_deg)
     if not dets:
-        print("No peppers found.")
+        print("No fruit found.")
     for r in rows:
         print(json.dumps(r))
     if any("arm_mm" in r for r in rows) and not cam2arm.measured:
@@ -104,7 +104,7 @@ def main():
     p.add_argument("--depth", help="depth .npy aligned to --image (uint16 mm or float m)")
     p.add_argument("--intrinsics", help="JSON with width, height, fx, fy, cx, cy")
     p.add_argument("--colors", default="red,orange,yellow",
-                   help="pepper colours to look for (add 'green' to try it)")
+                   help="fruit colours to look for (add 'green' to try it)")
     p.add_argument("--yolo", metavar="MODEL", help="trained YOLO model (.pt or exported folder)")
     p.add_argument("--classes", help="with --yolo: only these class names, comma-separated")
     p.add_argument("--oranges", action="store_true",
@@ -162,7 +162,7 @@ def main():
                 img = det.draw(f.color, dets, labels)
                 h, w = img.shape[:2]       # crosshair: the arm steers to put the target here
                 cv2.drawMarker(img, (w // 2, h // 2), (255, 255, 255), cv2.MARKER_CROSS, 40, 2)
-                cv2.imshow("peppers (q to quit)", img)
+                cv2.imshow("fruit (q to quit)", img)
                 if cv2.waitKey(1) & 0xFF == ord("q"):
                     break
         else:

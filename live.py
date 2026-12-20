@@ -50,7 +50,7 @@ def main():
     if args.wrist:
         cams.append(("wrist", PiCamera(), False))
     if args.demo:
-        from detect_peppers import demo_frame
+        from detect_fruit import demo_frame
 
         class Demo:
             def read(self):

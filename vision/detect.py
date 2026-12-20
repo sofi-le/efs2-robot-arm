@@ -1,6 +1,6 @@
-"""Find peppers by colour, then measure how far away each one is.
+"""Find fruit by colour, then measure how far away each one is.
 
-    python3 detect_peppers.py --image photo.png --show-mask
+    python3 detect_fruit.py --image photo.png --show-mask
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ COLOR_RANGES = {
 class Config:
     colors: tuple[str, ...] = ("red", "orange", "yellow")
     min_area_px: int = 800           # smaller blobs are noise or far away
-    max_area_frac: float = 0.5       # bigger than half the image: not a pepper
+    max_area_frac: float = 0.5       # bigger than half the image: not a fruit
     min_solidity: float = 0.75       # area / convex hull area; leaves and stems score low
     max_aspect: float = 3.0          # long thin blobs are stems or edges
     depth_range_m: tuple[float, float] = (0.15, 1.5)   # ignore readings outside this
@@ -37,7 +37,7 @@ class Detection:
     center_px: tuple[float, float]       # mask centroid (u, v)
     area_px: int
     solidity: float
-    depth_m: float | None = None         # median depth over the pepper, None = no reading
+    depth_m: float | None = None         # median depth over the fruit, None = no reading
     contour: np.ndarray | None = field(default=None, repr=False)
     conf: float | None = None            # model confidence (YOLO); None for colour
 
@@ -61,7 +61,7 @@ def color_mask(bgr: np.ndarray, color: str, cfg: Config) -> np.ndarray:
 
 
 def median_depth(depth_m: np.ndarray, contour: np.ndarray, cfg: Config) -> float | None:
-    """Median depth inside the pepper, shrunk a little to avoid its edges."""
+    """Median depth inside the fruit, shrunk a little to avoid its edges."""
     mask = np.zeros(depth_m.shape, np.uint8)
     cv2.drawContours(mask, [contour], -1, 255, -1)
     mask = cv2.erode(mask, np.ones((9, 9), np.uint8))
@@ -73,7 +73,7 @@ def median_depth(depth_m: np.ndarray, contour: np.ndarray, cfg: Config) -> float
 
 def detect(frame_bgr: np.ndarray, depth_m: np.ndarray | None = None,
            cfg: Config | None = None) -> list[Detection]:
-    """All peppers in the image, best first."""
+    """All fruit in the image, best first."""
     cfg = cfg or Config()
     h, w = frame_bgr.shape[:2]
     out = []

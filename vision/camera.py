@@ -44,7 +44,7 @@ class FileCamera:
     """Loads a colour image, plus optionally a depth .npy (metres or millimetres).
 
     Use it with photos or with frames saved from the real camera by
-    `detect_peppers.py --realsense --save DIR`.
+    `detect_fruit.py --realsense --save DIR`.
     """
 
     def __init__(self, color_path, depth_path=None, intrinsics_path=None):
